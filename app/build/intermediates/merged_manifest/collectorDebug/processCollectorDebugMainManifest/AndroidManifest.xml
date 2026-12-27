@@ -14,9 +14,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <supports-screens
         android:anyDensity="true"
@@ -64,6 +70,9 @@
             android:name="com.marco.tracker.NotificationsActivity"
             android:exported="false" />
         <activity
+            android:name="com.marco.tracker.PhotosActivity"
+            android:exported="false" />
+        <activity
             android:name="com.marco.tracker.LocationMapActivity"
             android:exported="false" />
         <activity
@@ -83,6 +92,10 @@
             android:name="com.marco.tracker.TrackerService"
             android:exported="false"
             android:foregroundServiceType="location" />
+        <service
+            android:name="com.marco.tracker.PhotoCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
         <service
             android:name="com.marco.tracker.NotificationLogService"
             android:exported="false"

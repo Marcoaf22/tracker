@@ -64,6 +64,7 @@ object SyncManager {
                         SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
                         continue
                     }
+                    uploadPendingPhotos(app, db, settings, deviceId)
                     val now = System.currentTimeMillis()
                     SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
                     Log.i(
@@ -89,6 +90,7 @@ object SyncManager {
                 totalNotifications += notifications.size
             }
 
+            uploadPendingPhotos(app, db, settings, deviceId)
             val now = System.currentTimeMillis()
             SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
             Log.i(
@@ -103,6 +105,87 @@ object SyncManager {
             return Result(false, totalLocations, totalNotifications, message)
         } finally {
             running.set(false)
+        }
+    }
+
+    private fun uploadPendingPhotos(
+        app: Context,
+        db: DbHelper,
+        settings: SyncSettings,
+        deviceId: String
+    ) {
+        val photos = db.pendingPhotos(10)
+        for (photo in photos) {
+            val file = java.io.File(photo.filePath)
+            if (!file.exists()) {
+                db.markPhotoSynced(photo.id, System.currentTimeMillis())
+                continue
+            }
+            val bytes = try {
+                file.readBytes()
+            } catch (t: Throwable) {
+                Log.w(TAG, "No se pudo leer foto id=${photo.id}: ${t.message}")
+                continue
+            }
+            val code = try {
+                postPhoto(settings, deviceId, photo, bytes)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Error subiendo foto id=${photo.id}: ${t.message}")
+                break
+            }
+            if (code in 200..299) {
+                val now = System.currentTimeMillis()
+                db.markPhotoSynced(photo.id, now)
+                Log.i(TAG, "Foto subida id=${photo.id} (${bytes.size / 1024}KB)")
+            } else {
+                Log.w(TAG, "Upload foto id=${photo.id} fallo: HTTP $code")
+                if (code == HttpURLConnection.HTTP_UNAUTHORIZED) break
+            }
+        }
+    }
+
+    private fun postPhoto(
+        settings: SyncSettings,
+        deviceId: String,
+        photo: PhotoRow,
+        bytes: ByteArray
+    ): Int {
+        val connection = URL(SyncSettingsStore.photosUploadUrl(settings.baseUrl))
+            .openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "image/jpeg")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", SyncSettingsStore.USER_AGENT)
+            connection.setRequestProperty("X-Device-Id", deviceId)
+            connection.setRequestProperty("X-Device-Name", settings.deviceName)
+            connection.setRequestProperty("X-Photo-Id", photo.id.toString())
+            connection.setRequestProperty("X-Photo-Ts", photo.ts.toString())
+            connection.setRequestProperty("X-Photo-Camera", photo.camera)
+            photo.width?.let { connection.setRequestProperty("X-Photo-Width", it.toString()) }
+            photo.height?.let { connection.setRequestProperty("X-Photo-Height", it.toString()) }
+            if (settings.token.isNotBlank()) {
+                connection.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            }
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            stream?.use { input ->
+                val buffer = ByteArray(1024)
+                var total = 0
+                while (total < 16 * 1024) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                }
+            }
+            return code
+        } finally {
+            connection.disconnect()
         }
     }
 

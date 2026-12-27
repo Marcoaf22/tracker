@@ -110,16 +110,22 @@
 60-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:29:13-37
 61        <activity
 61-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:31:9-33:40
-62            android:name="com.marco.tracker.RemoteMapActivity"
-62-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:32:13-46
+62            android:name="com.marco.tracker.RemotePhotosActivity"
+62-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:32:13-49
 63            android:exported="false" />
 63-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:33:13-37
 64        <activity
 64-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:35:9-37:40
-65            android:name="com.marco.tracker.SettingsActivity"
-65-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:36:13-45
+65            android:name="com.marco.tracker.RemoteMapActivity"
+65-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:36:13-46
 66            android:exported="false" />
 66-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:37:13-37
-67    </application>
-68
-69</manifest>
+67        <activity
+67-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:39:9-41:40
+68            android:name="com.marco.tracker.SettingsActivity"
+68-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:40:13-45
+69            android:exported="false" />
+69-->C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:41:13-37
+70    </application>
+71
+72</manifest>

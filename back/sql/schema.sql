@@ -40,18 +40,40 @@ create table if not exists public.notifications (
   primary key (device_id, id)
 );
 
+create table if not exists public.photos (
+  device_id text not null,
+  id bigint not null,
+  ts bigint,
+  camera text,
+  storage_path text not null,
+  mime_type text not null default 'image/jpeg',
+  width integer,
+  height integer,
+  size_bytes integer,
+  received_at bigint not null,
+  primary key (device_id, id)
+);
+
 create index if not exists locations_device_ts_idx
   on public.locations (device_id, ts desc nulls last, id desc);
 
 create index if not exists notifications_device_post_idx
   on public.notifications (device_id, post_time desc nulls last, id desc);
 
+create index if not exists photos_device_ts_idx
+  on public.photos (device_id, ts desc nulls last, id desc);
+
 alter table public.devices enable row level security;
 alter table public.locations enable row level security;
 alter table public.notifications enable row level security;
+alter table public.photos enable row level security;
 
-revoke all on public.devices, public.locations, public.notifications from anon, authenticated;
+revoke all on public.devices, public.locations, public.notifications, public.photos from anon, authenticated;
 
-grant all on public.devices, public.locations, public.notifications to service_role;
+grant all on public.devices, public.locations, public.notifications, public.photos to service_role;
+
+insert into storage.buckets (id, name, public)
+values ('photos', 'photos', false)
+on conflict (id) do nothing;
 
 notify pgrst, 'reload schema';

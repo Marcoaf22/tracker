@@ -29,6 +29,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".RemotePhotosActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".RemoteMapActivity"
             android:exported="false" />
 

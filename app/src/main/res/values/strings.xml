@@ -197,4 +197,45 @@
     <string name="remote_error_http">El servidor respondió HTTP %1$d</string>
     <string name="remote_error_connection">No se pudo conectar: %1$s</string>
     <string name="remote_error_invalid_response">El servidor devolvió una respuesta inválida</string>
+
+    <string name="photo_channel_name">Captura de fotos</string>
+    <string name="photo_channel_description">Muestra cuándo Tracker toma fotos periódicas en baja calidad.</string>
+    <string name="photo_notification_title">Tracker · captura de fotos activa</string>
+    <string name="photo_notification_text">Foto cada %1$d min · cámara %2$s (baja calidad)</string>
+    <string name="photo_camera_back">trasera</string>
+    <string name="photo_camera_front">frontal</string>
+    <string name="photo_camera_both">trasera y frontal</string>
+    <string name="menu_photos">Fotos</string>
+    <plurals name="photos_count">
+        <item quantity="one">%d foto registrada</item>
+        <item quantity="other">%d fotos registradas</item>
+    </plurals>
+    <string name="empty_photos_local">Activá la captura en Configuración para empezar a guardar fotos locales.</string>
+    <string name="photo_status_synced">Subida</string>
+    <string name="photo_status_pending">Pendiente de envío</string>
+    <string name="permission_camera_required">Sin permiso de cámara no se pueden capturar fotos</string>
+    <string name="photo_service_start_error">No se pudo iniciar la captura de fotos (abrí la app en primer plano)</string>
+    <string name="settings_photos_enabled">Capturar fotos periódicamente</string>
+    <string name="settings_photos_hint">Saca fotos en baja calidad (máx. 640px, JPEG 50%) y las sube a Supabase Storage.</string>
+    <string name="settings_photo_interval_label">Intervalo de fotos (minutos)</string>
+    <string name="settings_photo_interval_hint">5</string>
+    <string name="settings_photo_interval_help">Entre %1$d y %2$d minutos. Se aplica al guardar.</string>
+    <string name="settings_error_photo_interval">El intervalo de fotos debe ser un número entre %1$d y %2$d</string>
+    <string name="settings_photo_camera_label">Cámara</string>
+    <string name="settings_photo_camera_both">Ambas</string>
+    <string name="settings_photo_camera_back">Trasera</string>
+    <string name="settings_photo_camera_front">Frontal</string>
+    <string name="sync_photos_pending_format">Fotos pendientes: %1$d</string>
+    <plurals name="receiver_photos_qty">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
+    <string name="receiver_counts_with_photos_format">%1$s · %2$s · %3$s</string>
+    <string name="receiver_detail_photos">Ver fotos</string>
+    <string name="title_photos">Fotos</string>
+    <string name="empty_photos">Todavía no hay fotos</string>
+    <string name="receiver_remote_empty_photos_sub">Este dispositivo todavía no envió fotos.</string>
+    <string name="photo_meta_format">Cámara %1$s · %2$s · %3$d KB</string>
+    <string name="photo_meta_no_dim_format">Cámara %1$s · %2$d KB</string>
+    <string name="photo_load_error">No se pudo cargar la imagen</string>
 </resources>

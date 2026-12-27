@@ -1,9 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 const MAX_BODY = 4 * 1024 * 1024;
+const MAX_PHOTO_BODY = 2 * 1024 * 1024;
 const DEFAULT_LOCATION_LIMIT = 5000;
 const DEFAULT_NOTIFICATION_LIMIT = 2000;
+const DEFAULT_PHOTO_LIMIT = 100;
 const MAX_LIMIT = 10000;
+const MAX_PHOTO_LIMIT = 500;
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -188,7 +191,7 @@ function parseJsonBytes(buffer) {
   }
 }
 
-function readStream(req) {
+function readStream(req, maxBytes = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
@@ -197,7 +200,7 @@ function readStream(req) {
       if (failed) return;
       const buffer = Buffer.from(chunk);
       total += buffer.length;
-      if (total > MAX_BODY) {
+      if (total > maxBytes) {
         failed = true;
         reject(httpError(413, "invalid_body_size"));
         req.destroy?.();
@@ -212,6 +215,26 @@ function readStream(req) {
       if (!failed) reject(error);
     });
   });
+}
+
+async function readBinaryBody(req, maxBytes) {
+  const headers = req.headers ?? {};
+  const rawLength = headers["content-length"] ?? headers["Content-Length"];
+  if (rawLength !== undefined && rawLength !== null && rawLength !== "") {
+    const text = String(rawLength).trim();
+    if (!/^\d+$/.test(text)) throw httpError(400, "invalid_content_length");
+    const declared = Number(text);
+    if (declared > maxBytes) throw httpError(413, "invalid_body_size");
+    if (declared <= 0) throw httpError(400, "invalid_body_size");
+  }
+  if (Buffer.isBuffer(req.body) || req.body instanceof Uint8Array) {
+    const buf = Buffer.from(req.body);
+    if (buf.length === 0 || buf.length > maxBytes) throw httpError(buf.length === 0 ? 400 : 413, "invalid_body_size");
+    return buf;
+  }
+  const bytes = await readStream(req, maxBytes);
+  if (bytes.length === 0) throw httpError(400, "invalid_body_size");
+  return bytes;
 }
 
 async function readJsonBody(req) {
@@ -242,7 +265,7 @@ async function readJsonBody(req) {
     return body;
   }
 
-  const bytes = await readStream(req);
+  const bytes = await readStream(req, MAX_BODY);
   if (bytes.length === 0) throw httpError(400, "invalid_body_size");
   return parseJsonBytes(bytes);
 }
@@ -300,9 +323,9 @@ export function createApp({ db, token, now = () => Date.now() }) {
     if (method === "GET") {
       const rewrittenId = url.searchParams.get("__device_id");
       const rewrittenResource = url.searchParams.get("__resource");
+      const validResources = new Set(["locations", "notifications", "photos"]);
       const hasRewriteTarget =
-        Boolean(rewrittenId) &&
-        (rewrittenResource === "locations" || rewrittenResource === "notifications");
+        Boolean(rewrittenId) && validResources.has(rewrittenResource);
 
       if (!hasRewriteTarget && path === "/api/devices") {
         const devices = await db.listDevices();
@@ -315,16 +338,20 @@ export function createApp({ db, token, now = () => Date.now() }) {
         parts.length === 4 &&
         parts[0] === "api" &&
         parts[1] === "devices" &&
-        (parts[3] === "locations" || parts[3] === "notifications");
+        validResources.has(parts[3]);
 
       if (hasRewriteTarget || isPathTarget) {
         const deviceId = hasRewriteTarget ? decodeSegment(rewrittenId) : parts[2];
-        const isLocations = (hasRewriteTarget ? rewrittenResource : parts[3]) === "locations";
-        const limit = parseLimit(
-          url.searchParams.get("limit"),
-          isLocations ? DEFAULT_LOCATION_LIMIT : DEFAULT_NOTIFICATION_LIMIT
-        );
-        if (limit === null) {
+        const resource = hasRewriteTarget ? rewrittenResource : parts[3];
+        const defaultLimit =
+          resource === "locations"
+            ? DEFAULT_LOCATION_LIMIT
+            : resource === "notifications"
+              ? DEFAULT_NOTIFICATION_LIMIT
+              : DEFAULT_PHOTO_LIMIT;
+        const maxLimit = resource === "photos" ? MAX_PHOTO_LIMIT : MAX_LIMIT;
+        const limit = parseLimit(url.searchParams.get("limit"), defaultLimit);
+        if (limit === null || limit > maxLimit) {
           sendJson(res, 400, { ok: false, error: "invalid_limit" });
           return;
         }
@@ -332,7 +359,7 @@ export function createApp({ db, token, now = () => Date.now() }) {
           sendJson(res, 404, { ok: false, error: "device_not_found" });
           return;
         }
-        if (isLocations) {
+        if (resource === "locations") {
           const locations = await db.deviceLocations(deviceId, limit);
           sendJson(res, 200, {
             ok: true,
@@ -340,13 +367,21 @@ export function createApp({ db, token, now = () => Date.now() }) {
             count: locations.length,
             locations,
           });
-        } else {
+        } else if (resource === "notifications") {
           const notifications = await db.deviceNotifications(deviceId, limit);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
             count: notifications.length,
             notifications,
+          });
+        } else {
+          const photos = await db.devicePhotos(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: photos.length,
+            photos,
           });
         }
         return;
@@ -357,6 +392,51 @@ export function createApp({ db, token, now = () => Date.now() }) {
     }
 
     if (method === "POST") {
+      if (path === "/api/photos") {
+        const h = (name) => req.headers?.[name] ?? req.headers?.[name.toLowerCase()];
+        const rawDeviceId = asText(h("x-device-id"))?.trim() ?? "";
+        if (!rawDeviceId) {
+          throw httpError(400, "Falta X-Device-Id");
+        }
+        const photoId = asInt(h("x-photo-id"));
+        if (photoId === null || photoId <= 0) {
+          throw httpError(400, "X-Photo-Id invalido");
+        }
+        const contentType = String(h("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
+        if (contentType !== "image/jpeg" && contentType !== "application/octet-stream") {
+          throw httpError(415, "Content-Type debe ser image/jpeg");
+        }
+        const bytes = await readBinaryBody(req, MAX_PHOTO_BODY);
+        const receivedAt = now();
+        const deviceId = rawDeviceId.slice(0, 128);
+        const deviceName = asText(h("x-device-name"))?.trim().slice(0, 80) || null;
+        const ts = asInt(h("x-photo-ts")) ?? receivedAt;
+        const cameraRaw = asText(h("x-photo-camera"))?.trim().toLowerCase();
+        const camera = cameraRaw === "front" ? "front" : "back";
+        const width = asInt(h("x-photo-width"));
+        const height = asInt(h("x-photo-height"));
+        const result = await db.insertPhoto({
+          device_id: deviceId,
+          device_name: deviceName,
+          id: photoId,
+          ts,
+          camera,
+          mime_type: "image/jpeg",
+          width,
+          height,
+          bytes,
+          received_at: receivedAt,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          device_id: deviceId,
+          id: photoId,
+          inserted: result.inserted,
+          size_bytes: bytes.length,
+        });
+        return;
+      }
+
       if (path !== "/api/ingest") {
         sendJson(res, 404, { ok: false, error: "not_found" });
         return;

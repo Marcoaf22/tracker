@@ -175,12 +175,68 @@ export function createDb(env = process.env) {
     return Array.isArray(data) ? data.length : 0;
   }
 
+  const PHOTOS_BUCKET = "photos";
+  const SIGNED_URL_TTL_SECONDS = 3600;
+  let photosBucketReady = false;
+
+  async function ensurePhotosBucket() {
+    if (photosBucketReady) return;
+    const { error } = await client.storage.createBucket(PHOTOS_BUCKET, {
+      public: false,
+    });
+    if (error) {
+      const msg = String(error.message || "").toLowerCase();
+      const status = error.statusCode ?? error.status;
+      if (!msg.includes("already exists") && status !== 409) {
+        throw dbError("storage.photos.createBucket", error);
+      }
+    }
+    photosBucketReady = true;
+  }
+
   return {
     async ingest(payload) {
       await insertDevice(payload.device_id, payload.device_name, payload.received_at);
       const locationsInserted = await insertRows("locations", payload.locations);
       const notificationsInserted = await insertRows("notifications", payload.notifications);
       return { locationsInserted, notificationsInserted };
+    },
+
+    async insertPhoto(photo) {
+      await insertDevice(photo.device_id, photo.device_name, photo.received_at);
+      await ensurePhotosBucket();
+      const storagePath = `${photo.device_id}/${photo.id}.jpg`;
+      const { error: uploadError } = await client.storage
+        .from(PHOTOS_BUCKET)
+        .upload(storagePath, photo.bytes, {
+          contentType: photo.mime_type || "image/jpeg",
+          upsert: true,
+        });
+      if (uploadError) throw dbError("storage.photos.upload", uploadError);
+
+      const { data, error } = await client
+        .from("photos")
+        .upsert(
+          {
+            device_id: photo.device_id,
+            id: photo.id,
+            ts: photo.ts,
+            camera: photo.camera,
+            storage_path: storagePath,
+            mime_type: photo.mime_type || "image/jpeg",
+            width: photo.width,
+            height: photo.height,
+            size_bytes: photo.bytes.length,
+            received_at: photo.received_at,
+          },
+          { onConflict: "device_id,id", ignoreDuplicates: true }
+        )
+        .select("id");
+      if (error) throw dbError("photos.upsert", error);
+      return {
+        inserted: Array.isArray(data) && data.length > 0,
+        storage_path: storagePath,
+      };
     },
 
     async listDevices() {
@@ -194,13 +250,17 @@ export function createDb(env = process.env) {
       const devices = [];
       for (const device of data ?? []) {
         const deviceId = device.device_id;
-        const [locationsCount, notificationsCount, latest] = await Promise.all([
+        const [locationsCount, notificationsCount, photosCount, latest] = await Promise.all([
           client
             .from("locations")
             .select("id", { count: "exact", head: true })
             .eq("device_id", deviceId),
           client
             .from("notifications")
+            .select("id", { count: "exact", head: true })
+            .eq("device_id", deviceId),
+          client
+            .from("photos")
             .select("id", { count: "exact", head: true })
             .eq("device_id", deviceId),
           client
@@ -216,6 +276,7 @@ export function createDb(env = process.env) {
         if (notificationsCount.error) {
           throw dbError("notifications.count", notificationsCount.error);
         }
+        if (photosCount.error) throw dbError("photos.count", photosCount.error);
         if (latest.error) throw dbError("locations.latest", latest.error);
 
         devices.push({
@@ -225,6 +286,7 @@ export function createDb(env = process.env) {
           last_seen_at: device.last_seen_at,
           locations: locationsCount.count ?? 0,
           notifications: notificationsCount.count ?? 0,
+          photos: photosCount.count ?? 0,
           latest_location: latest.data ?? null,
         });
       }
@@ -279,6 +341,41 @@ export function createDb(env = process.env) {
         logged_at: row.logged_at,
         ongoing: Boolean(row.ongoing),
         received_at: row.received_at,
+      }));
+    },
+
+    async devicePhotos(deviceId, limit) {
+      const { data, error } = await client
+        .from("photos")
+        .select(
+          "id, ts, camera, storage_path, mime_type, width, height, size_bytes, received_at"
+        )
+        .eq("device_id", deviceId)
+        .order("ts", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
+        .limit(limit);
+      if (error) throw dbError("photos.select", error);
+      const rows = data ?? [];
+      if (rows.length === 0) return [];
+      const paths = rows.map((row) => row.storage_path);
+      const { data: signed, error: signError } = await client.storage
+        .from(PHOTOS_BUCKET)
+        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+      if (signError) throw dbError("storage.photos.sign", signError);
+      const signedByPath = new Map();
+      for (const item of signed ?? []) {
+        if (item?.path && item?.signedUrl) signedByPath.set(item.path, item.signedUrl);
+      }
+      return rows.map((row) => ({
+        id: row.id,
+        ts: row.ts,
+        camera: row.camera,
+        mime_type: row.mime_type,
+        width: row.width,
+        height: row.height,
+        size_bytes: row.size_bytes,
+        received_at: row.received_at,
+        signed_url: signedByPath.get(row.storage_path) ?? null,
       }));
     },
   };

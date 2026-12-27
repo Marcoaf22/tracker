@@ -1,7 +1,7 @@
 -- Merging decision tree log ---
 manifest
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:1-12:12
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:2:1-40:12
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:2:1-44:12
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:1-12:12
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:2:1-6:12
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:2:1-6:12
@@ -17,8 +17,8 @@ MERGED from [org.osmdroid:osmdroid-android:6.1.20] C:\Users\Marco\.gradle\caches
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:11-69
 application
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:7:5-38:19
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:7:5-38:19
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:7:5-42:19
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:7:5-42:19
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:4:5-56
@@ -88,18 +88,24 @@ ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManife
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:29:13-37
 	android:name
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:28:13-56
-activity#com.marco.tracker.RemoteMapActivity
+activity#com.marco.tracker.RemotePhotosActivity
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:31:9-33:40
 	android:exported
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:33:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:32:13-46
-activity#com.marco.tracker.SettingsActivity
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:32:13-49
+activity#com.marco.tracker.RemoteMapActivity
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:35:9-37:40
 	android:exported
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:37:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:36:13-45
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:36:13-46
+activity#com.marco.tracker.SettingsActivity
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:39:9-41:40
+	android:exported
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:41:13-37
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\receiver\AndroidManifest.xml:40:13-45
 uses-sdk
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml

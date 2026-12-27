@@ -7,6 +7,10 @@
     {
       "source": "/api/devices/:id/notifications",
       "destination": "/api/devices/index.js?__device_id=:id&__resource=notifications"
+    },
+    {
+      "source": "/api/devices/:id/photos",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=photos"
     }
   ]
 }

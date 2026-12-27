@@ -11,7 +11,10 @@ data class SyncSettings(
     val token: String,
     val captureIntervalMinutes: Int,
     val syncIntervalMinutes: Int,
-    val deviceName: String
+    val deviceName: String,
+    val photosEnabled: Boolean = false,
+    val photoIntervalMinutes: Int = SyncSettingsStore.DEFAULT_PHOTO_INTERVAL_MINUTES,
+    val photoCamera: String = SyncSettingsStore.CAMERA_BOTH
 )
 
 data class SyncStatus(
@@ -33,6 +36,9 @@ object SyncSettingsStore {
     private const val KEY_CAPTURE_INTERVAL = "capture_interval_minutes"
     private const val KEY_DEVICE_NAME = "device_name"
     private const val KEY_DEVICE_ID = "device_id"
+    private const val KEY_PHOTOS_ENABLED = "photos_enabled"
+    private const val KEY_PHOTO_INTERVAL = "photo_interval_minutes"
+    private const val KEY_PHOTO_CAMERA = "photo_camera"
     private const val KEY_LAST_ATTEMPT = "last_attempt_at"
     private const val KEY_LAST_SUCCESS = "last_success_at"
     private const val KEY_LAST_ERROR = "last_error"
@@ -48,6 +54,12 @@ object SyncSettingsStore {
     const val DEFAULT_SYNC_INTERVAL_MINUTES = 10
     const val MIN_SYNC_INTERVAL_MINUTES = 1
     const val MAX_SYNC_INTERVAL_MINUTES = 1440
+    const val DEFAULT_PHOTO_INTERVAL_MINUTES = 5
+    const val MIN_PHOTO_INTERVAL_MINUTES = 1
+    const val MAX_PHOTO_INTERVAL_MINUTES = 1440
+    const val CAMERA_BACK = "back"
+    const val CAMERA_FRONT = "front"
+    const val CAMERA_BOTH = "both"
     const val USER_AGENT = "Tracker/1.0 (com.marco.tracker)"
 
     private fun prefs(context: Context) =
@@ -55,6 +67,12 @@ object SyncSettingsStore {
 
     private fun statePrefs(context: Context) =
         context.applicationContext.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+
+    fun normalizeCamera(raw: String?): String = when (raw) {
+        CAMERA_FRONT -> CAMERA_FRONT
+        CAMERA_BACK -> CAMERA_BACK
+        else -> CAMERA_BOTH
+    }
 
     fun defaultDeviceName(): String {
         val model = try {
@@ -68,6 +86,7 @@ object SyncSettingsStore {
     fun load(context: Context): SyncSettings {
         val p = prefs(context)
         val storedName = p.getString(KEY_DEVICE_NAME, null)?.trim()
+        val camera = normalizeCamera(p.getString(KEY_PHOTO_CAMERA, CAMERA_BOTH))
         return SyncSettings(
             enabled = p.getBoolean(KEY_ENABLED, true),
             baseUrl = normalizeBaseUrl(p.getString(KEY_BASE_URL, DEFAULT_URL) ?: DEFAULT_URL),
@@ -76,7 +95,11 @@ object SyncSettingsStore {
                 .coerceIn(MIN_CAPTURE_INTERVAL_MINUTES, MAX_CAPTURE_INTERVAL_MINUTES),
             syncIntervalMinutes = p.getInt(KEY_SYNC_INTERVAL, DEFAULT_SYNC_INTERVAL_MINUTES)
                 .coerceIn(MIN_SYNC_INTERVAL_MINUTES, MAX_SYNC_INTERVAL_MINUTES),
-            deviceName = storedName?.takeIf { it.isNotBlank() }?.take(80) ?: defaultDeviceName()
+            deviceName = storedName?.takeIf { it.isNotBlank() }?.take(80) ?: defaultDeviceName(),
+            photosEnabled = p.getBoolean(KEY_PHOTOS_ENABLED, false),
+            photoIntervalMinutes = p.getInt(KEY_PHOTO_INTERVAL, DEFAULT_PHOTO_INTERVAL_MINUTES)
+                .coerceIn(MIN_PHOTO_INTERVAL_MINUTES, MAX_PHOTO_INTERVAL_MINUTES),
+            photoCamera = camera
         )
     }
 
@@ -84,6 +107,7 @@ object SyncSettingsStore {
         val p = prefs(context)
         val previousUrl = normalizeBaseUrl(p.getString(KEY_BASE_URL, DEFAULT_URL) ?: DEFAULT_URL)
         val baseUrl = normalizeBaseUrl(settings.baseUrl)
+        val camera = normalizeCamera(settings.photoCamera)
         p.edit()
             .putBoolean(KEY_ENABLED, settings.enabled)
             .putString(KEY_BASE_URL, baseUrl)
@@ -106,6 +130,15 @@ object SyncSettingsStore {
                 KEY_DEVICE_NAME,
                 settings.deviceName.trim().ifBlank { defaultDeviceName() }.take(80)
             )
+            .putBoolean(KEY_PHOTOS_ENABLED, settings.photosEnabled)
+            .putInt(
+                KEY_PHOTO_INTERVAL,
+                settings.photoIntervalMinutes.coerceIn(
+                    MIN_PHOTO_INTERVAL_MINUTES,
+                    MAX_PHOTO_INTERVAL_MINUTES
+                )
+            )
+            .putString(KEY_PHOTO_CAMERA, camera)
             .apply()
         if (previousUrl != baseUrl) {
             statePrefs(context).edit().remove(KEY_SENT_DEVICE_NAME).apply()
@@ -128,6 +161,8 @@ object SyncSettingsStore {
     }
 
     fun ingestUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/api/ingest"
+
+    fun photosUploadUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/api/photos"
 
     fun devicesUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/api/devices"
 

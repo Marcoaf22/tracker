@@ -1,12 +1,16 @@
 package com.marco.tracker
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -24,6 +28,13 @@ class SettingsActivity : Activity() {
     private lateinit var editDeviceName: EditText
     private lateinit var editCaptureInterval: EditText
     private lateinit var editInterval: EditText
+    private lateinit var switchPhotosEnabled: Switch
+    private lateinit var editPhotoInterval: EditText
+    private lateinit var photoIntervalHelp: TextView
+    private lateinit var radioPhotoCamera: RadioGroup
+    private lateinit var radioCameraBoth: RadioButton
+    private lateinit var radioCameraBack: RadioButton
+    private lateinit var radioCameraFront: RadioButton
     private lateinit var captureIntervalHelp: TextView
     private lateinit var intervalHelp: TextView
     private lateinit var deviceIdText: TextView
@@ -52,6 +63,13 @@ class SettingsActivity : Activity() {
         editDeviceName = findViewById(R.id.editDeviceName)
         editCaptureInterval = findViewById(R.id.editCaptureInterval)
         editInterval = findViewById(R.id.editInterval)
+        switchPhotosEnabled = findViewById(R.id.switchPhotosEnabled)
+        editPhotoInterval = findViewById(R.id.editPhotoInterval)
+        photoIntervalHelp = findViewById(R.id.photoIntervalHelp)
+        radioPhotoCamera = findViewById(R.id.radioPhotoCamera)
+        radioCameraBoth = findViewById(R.id.radioCameraBoth)
+        radioCameraBack = findViewById(R.id.radioCameraBack)
+        radioCameraFront = findViewById(R.id.radioCameraFront)
         captureIntervalHelp = findViewById(R.id.captureIntervalHelp)
         intervalHelp = findViewById(R.id.intervalHelp)
         deviceIdText = findViewById(R.id.deviceIdText)
@@ -70,11 +88,32 @@ class SettingsActivity : Activity() {
             SyncSettingsStore.MIN_SYNC_INTERVAL_MINUTES,
             SyncSettingsStore.MAX_SYNC_INTERVAL_MINUTES
         )
+        photoIntervalHelp.text = getString(
+            R.string.settings_photo_interval_help,
+            SyncSettingsStore.MIN_PHOTO_INTERVAL_MINUTES,
+            SyncSettingsStore.MAX_PHOTO_INTERVAL_MINUTES
+        )
         deviceIdText.text = SyncSettingsStore.deviceId(this)
         loadFields()
         saveButton.setOnClickListener { save() }
         testButton.setOnClickListener { testConnection() }
         resendButton.setOnClickListener { confirmResend() }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (!PhotoCaptureService.syncState(this, refresh = true)) {
+                Toast.makeText(this, R.string.photo_service_start_error, Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, R.string.permission_camera_required, Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {
@@ -97,6 +136,13 @@ class SettingsActivity : Activity() {
         editDeviceName.setText(settings.deviceName)
         editCaptureInterval.setText(settings.captureIntervalMinutes.toString())
         editInterval.setText(settings.syncIntervalMinutes.toString())
+        switchPhotosEnabled.isChecked = settings.photosEnabled
+        editPhotoInterval.setText(settings.photoIntervalMinutes.toString())
+        when (settings.photoCamera) {
+            SyncSettingsStore.CAMERA_FRONT -> radioCameraFront.isChecked = true
+            SyncSettingsStore.CAMERA_BACK -> radioCameraBack.isChecked = true
+            else -> radioCameraBoth.isChecked = true
+        }
     }
 
     private fun validate(): SyncSettings? {
@@ -151,13 +197,36 @@ class SettingsActivity : Activity() {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return null
         }
+        val photoInterval = editPhotoInterval.text.toString().trim().toIntOrNull()
+        if (photoInterval == null ||
+            photoInterval < SyncSettingsStore.MIN_PHOTO_INTERVAL_MINUTES ||
+            photoInterval > SyncSettingsStore.MAX_PHOTO_INTERVAL_MINUTES
+        ) {
+            val message = getString(
+                R.string.settings_error_photo_interval,
+                SyncSettingsStore.MIN_PHOTO_INTERVAL_MINUTES,
+                SyncSettingsStore.MAX_PHOTO_INTERVAL_MINUTES
+            )
+            editPhotoInterval.error = message
+            editPhotoInterval.requestFocus()
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return null
+        }
+        val camera = when (radioPhotoCamera.checkedRadioButtonId) {
+            R.id.radioCameraFront -> SyncSettingsStore.CAMERA_FRONT
+            R.id.radioCameraBack -> SyncSettingsStore.CAMERA_BACK
+            else -> SyncSettingsStore.CAMERA_BOTH
+        }
         return SyncSettings(
             enabled = switchEnabled.isChecked,
             baseUrl = SyncSettingsStore.normalizeBaseUrl(rawUrl),
             token = token,
             captureIntervalMinutes = captureInterval,
             syncIntervalMinutes = syncInterval,
-            deviceName = deviceName.take(80)
+            deviceName = deviceName.take(80),
+            photosEnabled = switchPhotosEnabled.isChecked,
+            photoIntervalMinutes = photoInterval,
+            photoCamera = camera
         )
     }
 
@@ -197,6 +266,12 @@ class SettingsActivity : Activity() {
                 editDeviceName.setText(settings.deviceName)
                 editCaptureInterval.setText(settings.captureIntervalMinutes.toString())
                 editInterval.setText(settings.syncIntervalMinutes.toString())
+                editPhotoInterval.setText(settings.photoIntervalMinutes.toString())
+                if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+                } else {
+                    PhotoCaptureService.syncState(this, refresh = true)
+                }
                 Toast.makeText(
                     this,
                     if (resetHistory) R.string.settings_saved_resent else R.string.settings_saved,
@@ -313,6 +388,7 @@ class SettingsActivity : Activity() {
             val db = DbHelper.get(appContext)
             val pendingLocations = db.countPendingLocations()
             val pendingNotifications = db.countPendingNotifications()
+            val pendingPhotos = db.countPendingPhotos()
             val text = buildString {
                 append(getString(if (settings.enabled) R.string.sync_active_label else R.string.sync_disabled))
                 append('\n')
@@ -334,11 +410,19 @@ class SettingsActivity : Activity() {
                 }
                 append('\n')
                 append(SyncText.pending(this@SettingsActivity, pendingLocations, pendingNotifications))
+                if (settings.photosEnabled || pendingPhotos > 0) {
+                    append('\n')
+                    append(getString(R.string.sync_photos_pending_format, pendingPhotos))
+                }
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 settingsSyncStatus.text = text
             }
         }.start()
+    }
+
+    companion object {
+        private const val REQUEST_CAMERA = 2001
     }
 }

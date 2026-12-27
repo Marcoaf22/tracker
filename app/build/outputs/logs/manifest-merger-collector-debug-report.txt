@@ -1,7 +1,7 @@
 -- Merging decision tree log ---
 manifest
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:1-12:12
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:2:1-67:12
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:2:1-82:12
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:1-12:12
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:2:1-6:12
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:2:1-6:12
@@ -17,8 +17,8 @@ MERGED from [org.osmdroid:osmdroid-android:6.1.20] C:\Users\Marco\.gradle\caches
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:2:11-69
 application
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:14:5-65:19
-MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:14:5-65:19
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:20:5-80:19
+MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:20:5-80:19
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
 MERGED from C:\Users\Marco\Downloads\git\Recording\app\src\main\AndroidManifest.xml:4:5-10:43
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml:4:5-56
@@ -68,98 +68,126 @@ uses-permission#android.permission.FOREGROUND_SERVICE_LOCATION
 ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:9:5-86
 	android:name
 		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:9:22-83
+uses-permission#android.permission.FOREGROUND_SERVICE_CAMERA
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:10:5-84
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:10:22-81
+uses-permission#android.permission.CAMERA
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:11:5-65
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:11:22-62
 uses-permission#android.permission.POST_NOTIFICATIONS
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:10:5-77
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:12:5-77
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:10:22-74
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:12:22-74
 uses-permission#android.permission.INTERNET
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:11:5-67
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:13:5-67
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:11:22-64
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:13:22-64
 uses-permission#android.permission.ACCESS_NETWORK_STATE
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:12:5-79
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:14:5-79
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:12:22-76
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:14:22-76
+uses-feature#android.hardware.camera.any
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:16:5-18:36
+	android:required
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:18:9-33
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:17:9-51
 activity#com.marco.tracker.MainActivity
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:16:9-25:20
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:22:9-31:20
 	android:excludeFromRecents
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:18:13-46
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:24:13-46
 	android:launchMode
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:20:13-44
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:26:13-44
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:19:13-36
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:25:13-36
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:17:13-41
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:23:13-41
 intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:21:13-24:29
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:27:13-30:29
 action#android.intent.action.MAIN
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:22:17-69
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:28:17-69
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:22:25-66
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:28:25-66
 category#android.intent.category.LAUNCHER
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:23:17-77
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:29:17-77
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:23:27-74
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:29:27-74
 activity#com.marco.tracker.LocationHistoryActivity
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:27:9-29:40
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:33:9-35:40
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:29:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:35:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:28:13-52
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:34:13-52
 activity#com.marco.tracker.NotificationsActivity
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:31:9-33:40
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:37:9-39:40
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:33:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:39:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:32:13-50
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:38:13-50
+activity#com.marco.tracker.PhotosActivity
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:41:9-43:40
+	android:exported
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:43:13-37
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:42:13-43
 activity#com.marco.tracker.LocationMapActivity
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:35:9-37:40
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:45:9-47:40
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:37:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:47:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:36:13-48
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:46:13-48
 activity#com.marco.tracker.SettingsActivity
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:39:9-41:40
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:49:9-51:40
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:41:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:51:13-37
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:40:13-45
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:50:13-45
 receiver#com.marco.tracker.BootReceiver
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:43:9-50:20
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:53:9-60:20
 	android:enabled
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:45:13-35
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:55:13-35
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:46:13-36
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:56:13-36
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:44:13-41
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:54:13-41
 intent-filter#action:name:android.intent.action.BOOT_COMPLETED
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:47:13-49:29
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:57:13-59:29
 action#android.intent.action.BOOT_COMPLETED
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:48:17-79
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:58:17-79
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:48:25-76
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:58:25-76
 service#com.marco.tracker.TrackerService
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:52:9-55:56
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:62:9-65:56
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:54:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:64:13-37
 	android:foregroundServiceType
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:55:13-53
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:65:13-53
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:53:13-43
-service#com.marco.tracker.NotificationLogService
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:57:9-64:19
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:63:13-43
+service#com.marco.tracker.PhotoCaptureService
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:67:9-70:54
 	android:exported
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:59:13-37
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:69:13-37
+	android:foregroundServiceType
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:70:13-51
+	android:name
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:68:13-48
+service#com.marco.tracker.NotificationLogService
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:72:9-79:19
+	android:exported
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:74:13-37
 	android:permission
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:60:13-87
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:75:13-87
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:58:13-51
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:73:13-51
 intent-filter#action:name:android.service.notification.NotificationListenerService
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:61:13-63:29
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:76:13-78:29
 action#android.service.notification.NotificationListenerService
-ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:62:17-99
+ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:77:17-99
 	android:name
-		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:62:25-96
+		ADDED from C:\Users\Marco\Downloads\git\Recording\app\src\collector\AndroidManifest.xml:77:25-96
 uses-sdk
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from C:\Users\Marco\Downloads\git\Recording\app\src\debug\AndroidManifest.xml

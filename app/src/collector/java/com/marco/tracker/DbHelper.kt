@@ -63,6 +63,7 @@ class DbHelper private constructor(context: Context) :
         db.execSQL(
             "CREATE UNIQUE INDEX idx_notification_key_post_time ON notification_logs(key, post_time)"
         )
+        createPhotoTable(db)
         createLookupIndexes(db)
         createSyncIndexes(db)
     }
@@ -74,6 +75,29 @@ class DbHelper private constructor(context: Context) :
             db.execSQL("ALTER TABLE notification_logs ADD COLUMN synced_at INTEGER")
             createSyncIndexes(db)
         }
+        if (oldVersion < 4) {
+            createPhotoTable(db)
+        }
+    }
+
+    private fun createPhotoTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS photo_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                camera TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                width INTEGER,
+                height INTEGER,
+                size_bytes INTEGER NOT NULL,
+                synced_at INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_photo_synced ON photo_logs(synced_at)"
+        )
     }
 
     private fun createSyncIndexes(db: SQLiteDatabase) {
@@ -374,19 +398,103 @@ class DbHelper private constructor(context: Context) :
         try {
             db.execSQL("UPDATE location_points SET synced_at = NULL")
             db.execSQL("UPDATE notification_logs SET synced_at = NULL")
+            db.execSQL("UPDATE photo_logs SET synced_at = NULL")
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
     }
 
+    fun insertPhoto(
+        ts: Long,
+        camera: String,
+        filePath: String,
+        width: Int?,
+        height: Int?,
+        sizeBytes: Int
+    ): Long {
+        val values = ContentValues().apply {
+            put("ts", ts)
+            put("camera", camera)
+            put("file_path", filePath)
+            if (width != null) put("width", width) else putNull("width")
+            if (height != null) put("height", height) else putNull("height")
+            put("size_bytes", sizeBytes)
+        }
+        return try {
+            writableDatabase.insertOrThrow("photo_logs", null, values)
+        } catch (t: Throwable) {
+            Log.e("DbHelper", "insertPhoto: ${t.message}", t)
+            -1L
+        }
+    }
+
+    fun pendingPhotos(limit: Int): List<PhotoRow> {
+        val out = ArrayList<PhotoRow>()
+        readableDatabase.rawQuery(
+            "SELECT id, ts, camera, file_path, width, height, size_bytes FROM photo_logs " +
+                "WHERE synced_at IS NULL ORDER BY id LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    PhotoRow(
+                        id = c.getLong(0),
+                        ts = c.getLong(1),
+                        camera = c.getString(2),
+                        filePath = c.getString(3),
+                        width = if (c.isNull(4)) null else c.getInt(4),
+                        height = if (c.isNull(5)) null else c.getInt(5),
+                        sizeBytes = c.getInt(6)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun markPhotoSynced(id: Long, syncedAt: Long) {
+        writableDatabase.execSQL(
+            "UPDATE photo_logs SET synced_at = ? WHERE id = ? AND synced_at IS NULL",
+            arrayOf<Any>(syncedAt, id)
+        )
+    }
+
+    fun allPhotos(): List<Pair<PhotoRow, Boolean>> {
+        val out = ArrayList<Pair<PhotoRow, Boolean>>()
+        readableDatabase.rawQuery(
+            "SELECT id, ts, camera, file_path, width, height, size_bytes, synced_at FROM photo_logs " +
+                "ORDER BY ts DESC, id DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val row = PhotoRow(
+                    id = c.getLong(0),
+                    ts = c.getLong(1),
+                    camera = c.getString(2),
+                    filePath = c.getString(3),
+                    width = if (c.isNull(4)) null else c.getInt(4),
+                    height = if (c.isNull(5)) null else c.getInt(5),
+                    sizeBytes = c.getInt(6)
+                )
+                val synced = !c.isNull(7)
+                out.add(row to synced)
+            }
+        }
+        return out
+    }
+
     fun countLocations(): Int = countRows("location_points")
 
     fun countNotifications(): Int = countRows("notification_logs")
 
+    fun countPhotos(): Int = countRows("photo_logs")
+
     fun countPendingLocations(): Int = countRows("location_points", "synced_at IS NULL")
 
     fun countPendingNotifications(): Int = countRows("notification_logs", "synced_at IS NULL")
+
+    fun countPendingPhotos(): Int = countRows("photo_logs", "synced_at IS NULL")
 
     private fun countRows(table: String, where: String? = null): Int {
         val sql = "SELECT COUNT(*) FROM $table" + if (where != null) " WHERE $where" else ""
@@ -397,7 +505,7 @@ class DbHelper private constructor(context: Context) :
 
     companion object {
         const val DB_NAME = "tracker.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
 
         @Volatile
         private var instance: DbHelper? = null

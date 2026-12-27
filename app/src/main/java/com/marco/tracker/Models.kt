@@ -25,3 +25,23 @@ data class NotificationRow(
     val loggedAt: Long,
     val ongoing: Boolean
 )
+
+data class PhotoRow(
+    val id: Long,
+    val ts: Long,
+    val camera: String,
+    val filePath: String,
+    val width: Int?,
+    val height: Int?,
+    val sizeBytes: Int
+)
+
+data class RemotePhoto(
+    val id: Long,
+    val ts: Long,
+    val camera: String,
+    val width: Int?,
+    val height: Int?,
+    val sizeBytes: Int,
+    val signedUrl: String?
+)

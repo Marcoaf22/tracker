@@ -56,6 +56,9 @@ class DeviceDetailActivity : Activity() {
         findViewById<View>(R.id.detailNotificationsButton).setOnClickListener {
             startActivity(RemoteNotificationsActivity.newIntent(this, deviceId, title))
         }
+        findViewById<View>(R.id.detailPhotosButton).setOnClickListener {
+            startActivity(RemotePhotosActivity.newIntent(this, deviceId, title))
+        }
     }
 
     override fun onResume() {
@@ -110,7 +113,7 @@ class DeviceDetailActivity : Activity() {
             ""
         }
         detailCounts.text = getString(
-            R.string.receiver_counts_format,
+            R.string.receiver_counts_with_photos_format,
             resources.getQuantityString(
                 R.plurals.receiver_locations_qty,
                 device.locations,
@@ -120,6 +123,11 @@ class DeviceDetailActivity : Activity() {
                 R.plurals.receiver_notifications_qty,
                 device.notifications,
                 device.notifications
+            ),
+            resources.getQuantityString(
+                R.plurals.receiver_photos_qty,
+                device.photos,
+                device.photos
             )
         )
         val latest = device.latestLocation

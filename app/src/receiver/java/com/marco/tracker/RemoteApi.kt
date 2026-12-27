@@ -20,6 +20,7 @@ data class RemoteDevice(
     val lastSeenAt: Long,
     val locations: Int,
     val notifications: Int,
+    val photos: Int,
     val latestLocation: LocationRecord?
 )
 
@@ -65,6 +66,7 @@ object RemoteApi {
                     lastSeenAt = obj.optLong("last_seen_at", 0L),
                     locations = obj.optInt("locations", 0),
                     notifications = obj.optInt("notifications", 0),
+                    photos = obj.optInt("photos", 0),
                     latestLocation = obj.optJSONObject("latest_location")?.let { parseLocation(it) }
                 )
             )
@@ -129,6 +131,38 @@ object RemoteApi {
                     postTime = obj.optLong("post_time", 0L),
                     loggedAt = obj.optLong("logged_at", 0L),
                     ongoing = obj.optBoolean("ongoing", false)
+                )
+            )
+        }
+        return RemoteResult.Success(rows)
+    }
+
+    fun loadPhotos(context: Context, deviceId: String): RemoteResult<List<RemotePhoto>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/photos"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("photos")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<RemotePhoto>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optLong("id", 0L)
+            rows.add(
+                RemotePhoto(
+                    id = id,
+                    ts = obj.optLong("ts", 0L),
+                    camera = optionalString(obj, "camera") ?: "back",
+                    width = if (obj.isNull("width")) null else obj.optInt("width"),
+                    height = if (obj.isNull("height")) null else obj.optInt("height"),
+                    sizeBytes = obj.optInt("size_bytes", 0),
+                    signedUrl = optionalString(obj, "signed_url")
                 )
             )
         }

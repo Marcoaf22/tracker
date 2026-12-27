@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var notificationWarning: TextView
     private lateinit var locationsCount: TextView
     private lateinit var notificationsCount: TextView
+    private lateinit var photosCount: TextView
     private lateinit var exportStatus: TextView
     private lateinit var syncStatus: TextView
     private lateinit var syncPending: TextView
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
         notificationWarning = findViewById(R.id.notificationWarning)
         locationsCount = findViewById(R.id.locationsCount)
         notificationsCount = findViewById(R.id.notificationsCount)
+        photosCount = findViewById(R.id.photosCount)
         exportStatus = findViewById(R.id.exportStatus)
         syncStatus = findViewById(R.id.syncStatus)
         syncPending = findViewById(R.id.syncPending)
@@ -52,6 +54,9 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.cardNotifications).setOnClickListener {
             startActivity(Intent(this, NotificationsActivity::class.java))
+        }
+        findViewById<View>(R.id.cardPhotos).setOnClickListener {
+            startActivity(Intent(this, PhotosActivity::class.java))
         }
         findViewById<View>(R.id.settingsButton).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -74,6 +79,7 @@ class MainActivity : Activity() {
         } else {
             Toast.makeText(this, R.string.permission_location_required, Toast.LENGTH_LONG).show()
         }
+        PhotoCaptureService.syncState(this)
         refreshUi()
     }
 
@@ -106,8 +112,13 @@ class MainActivity : Activity() {
         ) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+        val settings = SyncSettingsStore.load(this)
+        if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
+            needed.add(Manifest.permission.CAMERA)
+        }
         if (needed.isEmpty()) {
             startTrackerService()
+            PhotoCaptureService.syncState(this)
         } else {
             requestPermissions(needed.toTypedArray(), REQUEST_PERMISSIONS)
         }
@@ -152,8 +163,10 @@ class MainActivity : Activity() {
             val db = DbHelper.get(appContext)
             val locs = db.countLocations()
             val notifs = db.countNotifications()
+            val photos = db.countPhotos()
             val pendingLocations = db.countPendingLocations()
             val pendingNotifications = db.countPendingNotifications()
+            val pendingPhotos = db.countPendingPhotos()
             val settings = SyncSettingsStore.load(appContext)
             val status = SyncSettingsStore.status(appContext)
             runOnUiThread {
@@ -161,6 +174,8 @@ class MainActivity : Activity() {
                 locationsCount.text = resources.getQuantityString(R.plurals.locations_count, locs, locs)
                 notificationsCount.text =
                     resources.getQuantityString(R.plurals.notifications_count, notifs, notifs)
+                photosCount.text =
+                    resources.getQuantityString(R.plurals.photos_count, photos, photos)
                 if (!syncInProgress) {
                     syncStatus.text = when {
                         !settings.enabled -> getString(R.string.sync_disabled)
@@ -176,7 +191,12 @@ class MainActivity : Activity() {
                         else -> getString(R.string.sync_no_attempt)
                     }
                 }
-                syncPending.text = SyncText.pending(this, pendingLocations, pendingNotifications)
+                val pendingBase = SyncText.pending(this, pendingLocations, pendingNotifications)
+                syncPending.text = if (settings.photosEnabled || pendingPhotos > 0) {
+                    "$pendingBase\n${getString(R.string.sync_photos_pending_format, pendingPhotos)}"
+                } else {
+                    pendingBase
+                }
             }
         }.start()
     }
