@@ -1,8 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 
 export function createDb(env = process.env) {
-  const url = env.SUPABASE_URL;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const rawUrl = String(env.SUPABASE_URL ?? "").trim();
+  const url = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/+$/, "");
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
   if (!url || !key) {
     throw new Error("Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY");
   }
