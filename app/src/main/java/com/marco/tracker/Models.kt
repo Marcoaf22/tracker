@@ -33,7 +33,9 @@ data class PhotoRow(
     val filePath: String,
     val width: Int?,
     val height: Int?,
-    val sizeBytes: Int
+    val sizeBytes: Int,
+    val isDark: Boolean = false,
+    val luma: Float? = null
 )
 
 data class RemotePhoto(

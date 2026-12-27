@@ -54,7 +54,7 @@ object SyncManager {
                 val notifications = db.pendingNotifications(BATCH_LIMIT)
                 if (locations.isEmpty() && notifications.isEmpty()) {
                     if (SyncSettingsStore.needsDeviceRegistration(app, settings.deviceName)) {
-                        val code = postBatch(settings, deviceId, locations, notifications)
+                        val (code, body) = postBatch(settings, deviceId, locations, notifications)
                         if (code !in 200..299) {
                             val message = httpError(code)
                             SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
@@ -62,6 +62,7 @@ object SyncManager {
                             return Result(false, totalLocations, totalNotifications, message)
                         }
                         SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
+                        applyRemoteConfig(app, body)
                         continue
                     }
                     uploadPendingPhotos(app, db, settings, deviceId)
@@ -74,7 +75,7 @@ object SyncManager {
                     return Result(true, totalLocations, totalNotifications)
                 }
 
-                val code = postBatch(settings, deviceId, locations, notifications)
+                val (code, body) = postBatch(settings, deviceId, locations, notifications)
                 if (code !in 200..299) {
                     val message = httpError(code)
                     SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
@@ -83,6 +84,7 @@ object SyncManager {
                 }
 
                 SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
+                applyRemoteConfig(app, body)
                 val syncedAt = System.currentTimeMillis()
                 db.markLocationsSynced(locations.map { it.first }, syncedAt)
                 db.markNotificationsSynced(notifications.map { it.first }, syncedAt)
@@ -136,7 +138,8 @@ object SyncManager {
             if (code in 200..299) {
                 val now = System.currentTimeMillis()
                 db.markPhotoSynced(photo.id, now)
-                Log.i(TAG, "Foto subida id=${photo.id} (${bytes.size / 1024}KB)")
+                file.delete()
+                Log.i(TAG, "Foto subida y eliminada local id=${photo.id} (${bytes.size / 1024}KB)")
             } else {
                 Log.w(TAG, "Upload foto id=${photo.id} fallo: HTTP $code")
                 if (code == HttpURLConnection.HTTP_UNAUTHORIZED) break
@@ -193,12 +196,68 @@ object SyncManager {
         if (code == HttpURLConnection.HTTP_UNAUTHORIZED) "HTTP 401: token invalido"
         else "HTTP $code"
 
+    private fun applyRemoteConfig(app: Context, responseBody: String?) {
+        if (responseBody.isNullOrBlank()) return
+        try {
+            val root = JSONObject(responseBody)
+            val cfg = root.optJSONObject("config") ?: return
+            val updatedAt = if (cfg.isNull("config_updated_at")) 0L else cfg.optLong("config_updated_at", 0L)
+            if (updatedAt <= 0L || updatedAt <= SyncSettingsStore.appliedConfigAt(app)) return
+
+            val current = SyncSettingsStore.load(app)
+            val nextCapture = if (cfg.isNull("capture_interval_minutes")) {
+                current.captureIntervalMinutes
+            } else {
+                cfg.optInt("capture_interval_minutes", current.captureIntervalMinutes)
+            }
+            val nextSync = if (cfg.isNull("sync_interval_minutes")) {
+                current.syncIntervalMinutes
+            } else {
+                cfg.optInt("sync_interval_minutes", current.syncIntervalMinutes)
+            }
+            val nextPhotoInterval = if (cfg.isNull("photo_interval_minutes")) {
+                current.photoIntervalMinutes
+            } else {
+                cfg.optInt("photo_interval_minutes", current.photoIntervalMinutes)
+            }
+            val nextPhotosEnabled = if (cfg.isNull("photos_enabled")) {
+                current.photosEnabled
+            } else {
+                cfg.optBoolean("photos_enabled", current.photosEnabled)
+            }
+            val nextPhotoCamera = if (cfg.isNull("photo_camera")) {
+                current.photoCamera
+            } else {
+                SyncSettingsStore.normalizeCamera(cfg.optString("photo_camera", current.photoCamera))
+            }
+
+            val updated = current.copy(
+                captureIntervalMinutes = nextCapture,
+                syncIntervalMinutes = nextSync,
+                photoIntervalMinutes = nextPhotoInterval,
+                photosEnabled = nextPhotosEnabled,
+                photoCamera = nextPhotoCamera
+            )
+            SyncSettingsStore.save(app, updated)
+            SyncSettingsStore.markConfigApplied(app, updatedAt)
+            TrackerService.requestRefresh(app)
+            SyncScheduler.reschedule(app)
+            PhotoCaptureService.syncState(app, refresh = true)
+            Log.i(
+                TAG,
+                "Config remota aplicada updatedAt=$updatedAt loc=${updated.captureIntervalMinutes}m sync=${updated.syncIntervalMinutes}m photo=${updated.photoIntervalMinutes}m enabled=${updated.photosEnabled}"
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo aplicar config remota: ${t.message}")
+        }
+    }
+
     private fun postBatch(
         settings: SyncSettings,
         deviceId: String,
         locations: List<Pair<Long, LocationRecord>>,
         notifications: List<Pair<Long, NotificationRow>>
-    ): Int {
+    ): Pair<Int, String?> {
         val root = JSONObject()
         root.put("device_id", deviceId)
         root.put("device_name", settings.deviceName)
@@ -260,16 +319,19 @@ object SyncManager {
 
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            stream?.use { input ->
+            val responseText = stream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(1024)
                 var total = 0
                 while (total < 64 * 1024) {
                     val read = input.read(buffer)
                     if (read <= 0) break
+                    out.write(buffer, 0, read)
                     total += read
                 }
+                out.toString(Charsets.UTF_8.name())
             }
-            return code
+            return code to responseText
         } finally {
             connection.disconnect()
         }

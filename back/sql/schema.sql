@@ -2,8 +2,22 @@ create table if not exists public.devices (
   device_id text primary key,
   display_name text not null,
   created_at bigint not null,
-  last_seen_at bigint not null
+  last_seen_at bigint not null,
+  capture_interval_minutes integer,
+  sync_interval_minutes integer,
+  photo_interval_minutes integer,
+  photos_enabled boolean,
+  photo_camera text,
+  config_updated_at bigint
 );
+
+alter table public.devices
+  add column if not exists capture_interval_minutes integer,
+  add column if not exists sync_interval_minutes integer,
+  add column if not exists photo_interval_minutes integer,
+  add column if not exists photos_enabled boolean,
+  add column if not exists photo_camera text,
+  add column if not exists config_updated_at bigint;
 
 create table if not exists public.locations (
   device_id text not null,

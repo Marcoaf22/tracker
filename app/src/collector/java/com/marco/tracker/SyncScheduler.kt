@@ -16,6 +16,9 @@ object SyncScheduler {
     private var executor: ScheduledExecutorService? = null
     private var future: ScheduledFuture<*>? = null
 
+    @Volatile
+    var nextSyncAtMs: Long = 0L
+
     fun reschedule(context: Context) {
         val app = context.applicationContext
         val settings = SyncSettingsStore.load(app)
@@ -23,6 +26,7 @@ object SyncScheduler {
             future?.cancel(false)
             future = null
             if (!settings.enabled || !TrackerService.isRunning) {
+                nextSyncAtMs = 0L
                 executor?.shutdownNow()
                 executor = null
                 return
@@ -31,12 +35,15 @@ object SyncScheduler {
                 Thread(runnable, "tracker-sync").apply { isDaemon = true }
             }.also { executor = it }
             val intervalMs = settings.syncIntervalMinutes.toLong() * 60_000L
+            nextSyncAtMs = System.currentTimeMillis() + INITIAL_DELAY_MS
             future = exec.scheduleWithFixedDelay(
                 {
                     try {
                         SyncManager.syncNow(app)
                     } catch (t: Throwable) {
                         Log.w(TAG, "Sync programado fallo: ${t.javaClass.simpleName}")
+                    } finally {
+                        nextSyncAtMs = System.currentTimeMillis() + intervalMs
                     }
                 },
                 INITIAL_DELAY_MS,
@@ -49,6 +56,7 @@ object SyncScheduler {
 
     fun stop() {
         synchronized(lock) {
+            nextSyncAtMs = 0L
             future?.cancel(false)
             future = null
             executor?.shutdownNow()

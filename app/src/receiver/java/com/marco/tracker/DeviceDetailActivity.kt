@@ -59,6 +59,9 @@ class DeviceDetailActivity : Activity() {
         findViewById<View>(R.id.detailPhotosButton).setOnClickListener {
             startActivity(RemotePhotosActivity.newIntent(this, deviceId, title))
         }
+        findViewById<View>(R.id.detailConfigButton).setOnClickListener {
+            startActivity(RemoteDeviceConfigActivity.newIntent(this, deviceId, title))
+        }
     }
 
     override fun onResume() {

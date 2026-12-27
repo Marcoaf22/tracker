@@ -80,7 +80,7 @@
     <string name="settings_token_hint">Obligatorio; se envía como Authorization: Bearer …</string>
     <string name="settings_device_name_label">Nombre del dispositivo</string>
     <string name="settings_device_name_hint">Ej: Mi teléfono</string>
-    <string name="settings_capture_interval_label">Intervalo de captura (minutos)</string>
+    <string name="settings_capture_interval_label">Intervalo de ubicación (minutos)</string>
     <string name="settings_capture_interval_hint">5</string>
     <string name="settings_capture_interval_help">Entre %1$d y %2$d minutos. Se aplica al guardar.</string>
     <string name="settings_interval_label">Intervalo de envío (minutos)</string>
@@ -93,7 +93,7 @@
     <string name="settings_error_url">Ingresá una URL http:// o https:// válida</string>
     <string name="settings_error_token">Ingresá el token de acceso del servidor</string>
     <string name="settings_error_device_name">Ingresá un nombre para el dispositivo</string>
-    <string name="settings_error_capture_interval">El intervalo de captura debe ser un número entre %1$d y %2$d</string>
+    <string name="settings_error_capture_interval">El intervalo de ubicación debe ser un número entre %1$d y %2$d</string>
     <string name="settings_error_interval">El intervalo de envío debe ser un número entre %1$d y %2$d</string>
     <string name="settings_saved">Configuración guardada</string>
     <string name="settings_saved_resent">Configuración guardada · historial marcado para reenvío</string>
@@ -213,6 +213,9 @@
     <string name="empty_photos_local">Activá la captura en Configuración para empezar a guardar fotos locales.</string>
     <string name="photo_status_synced">Subida</string>
     <string name="photo_status_pending">Pendiente de envío</string>
+    <string name="photo_status_dark_mark">⚠ Oscura (luz %.0f/255) · se eliminaría</string>
+    <string name="warning_bg_location">⚠ Falta ubicación en segundo plano ("Permitir todo el tiempo"). Tocá para abrir Ajustes.</string>
+    <string name="warning_battery_opt">⚠ Ahorro de batería activo: el sistema puede pausar las capturas. Tocá para quitar restricción.</string>
     <string name="permission_camera_required">Sin permiso de cámara no se pueden capturar fotos</string>
     <string name="photo_service_start_error">No se pudo iniciar la captura de fotos (abrí la app en primer plano)</string>
     <string name="settings_photos_enabled">Capturar fotos periódicamente</string>
@@ -232,6 +235,10 @@
     </plurals>
     <string name="receiver_counts_with_photos_format">%1$s · %2$s · %3$s</string>
     <string name="receiver_detail_photos">Ver fotos</string>
+    <string name="receiver_detail_config">Configurar intervalos</string>
+    <string name="remote_config_title">Configuración remota</string>
+    <string name="remote_config_hint">Los cambios se aplican en el próximo envío del dispositivo (no es instantáneo).</string>
+    <string name="remote_config_saved">Guardado · se aplicará en el próximo sync del dispositivo</string>
     <string name="title_photos">Fotos</string>
     <string name="empty_photos">Todavía no hay fotos</string>
     <string name="receiver_remote_empty_photos_sub">Este dispositivo todavía no envió fotos.</string>

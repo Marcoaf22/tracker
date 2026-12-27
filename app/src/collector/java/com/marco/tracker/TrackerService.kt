@@ -64,10 +64,11 @@ class TrackerService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+            nm.deleteNotificationChannel("tracker_fgs")
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.service_channel_name),
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             ).apply {
                 description = getString(R.string.service_channel_description)
                 setShowBadge(false)
@@ -78,19 +79,6 @@ class TrackerService : Service() {
             nm.createNotificationChannel(channel)
         }
 
-        val settings = SyncSettingsStore.load(this)
-        val text = if (settings.enabled) {
-            getString(
-                R.string.service_notification_text_upload,
-                settings.captureIntervalMinutes,
-                settings.syncIntervalMinutes
-            )
-        } else {
-            getString(
-                R.string.service_notification_text_disabled,
-                settings.captureIntervalMinutes
-            )
-        }
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -105,7 +93,6 @@ class TrackerService : Service() {
         }
         val notification = builder
             .setContentTitle(getString(R.string.service_notification_title))
-            .setContentText(text)
             .setSmallIcon(R.drawable.ic_service_gear)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -131,6 +118,7 @@ class TrackerService : Service() {
     private fun scheduleCapture(delayMs: Long) {
         handler.removeCallbacks(captureRunnable)
         if (!started) return
+        nextCaptureAtMs = System.currentTimeMillis() + delayMs
         handler.postDelayed(captureRunnable, delayMs)
     }
 
@@ -270,6 +258,7 @@ class TrackerService : Service() {
         }
         legacyListener = null
         SyncScheduler.stop()
+        nextCaptureAtMs = 0L
         isRunning = false
         Log.i(TAG, "Service destruido")
         super.onDestroy()
@@ -279,14 +268,17 @@ class TrackerService : Service() {
 
     companion object {
         const val TAG = "TrackerService"
-        const val CHANNEL_ID = "tracker_service_v1"
-        const val LEGACY_CHANNEL_ID = "tracker_fgs"
+        const val CHANNEL_ID = "tracker_service_v2"
+        const val LEGACY_CHANNEL_ID = "tracker_service_v1"
         const val NOTIF_ID = 1
         const val ACTION_REFRESH = "com.marco.tracker.action.REFRESH_SERVICE"
         private const val CAPTURE_TIMEOUT_MS = 30_000L
 
         @Volatile
         var isRunning = false
+
+        @Volatile
+        var nextCaptureAtMs = 0L
 
         fun requestRefresh(context: Context) {
             if (!isRunning) return

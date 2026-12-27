@@ -4,6 +4,10 @@
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiver-7:\\layout\\activity_remote_list.xml"
     },
     {
+        "merged": "com.marco.tracker.app-receiverDebug-4:/layout_activity_device_detail.xml.flat",
+        "source": "com.marco.tracker.app-receiver-7:/layout/activity_device_detail.xml"
+    },
+    {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\mipmap-anydpi-v26_ic_launcher.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\mipmap-anydpi-v26\\ic_launcher.xml"
     },
@@ -48,12 +52,12 @@
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\ic_map.xml"
     },
     {
-        "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\drawable_bg_chip.xml.flat",
-        "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\bg_chip.xml"
-    },
-    {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\drawable_bg_chip_selected.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\bg_chip_selected.xml"
+    },
+    {
+        "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\drawable_bg_chip.xml.flat",
+        "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\bg_chip.xml"
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\layout_item_notification.xml.flat",
@@ -61,7 +65,7 @@
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\layout_item_photo.xml.flat",
-        "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiver-7:\\layout\\item_photo.xml"
+        "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\layout\\item_photo.xml"
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\drawable_ic_tracker.xml.flat",
@@ -104,16 +108,16 @@
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\ic_service_gear.xml"
     },
     {
+        "merged": "com.marco.tracker.app-receiverDebug-4:/layout_activity_remote_config.xml.flat",
+        "source": "com.marco.tracker.app-receiver-7:/layout/activity_remote_config.xml"
+    },
+    {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\drawable_ic_launcher_foreground.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\drawable\\ic_launcher_foreground.xml"
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\layout_activity_map.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-6:\\layout\\activity_map.xml"
-    },
-    {
-        "merged": "com.marco.tracker.app-receiverDebug-4:/layout_item_photo.xml.flat",
-        "source": "com.marco.tracker.app-main-6:/layout/item_photo.xml"
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-receiverDebug-4:\\layout_item_location.xml.flat",

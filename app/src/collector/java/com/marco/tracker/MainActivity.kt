@@ -27,6 +27,9 @@ class MainActivity : Activity() {
     private lateinit var locationsCount: TextView
     private lateinit var notificationsCount: TextView
     private lateinit var photosCount: TextView
+    private lateinit var locationsCountdown: TextView
+    private lateinit var photosCountdown: TextView
+    private lateinit var syncCountdown: TextView
     private lateinit var exportStatus: TextView
     private lateinit var syncStatus: TextView
     private lateinit var syncPending: TextView
@@ -35,6 +38,12 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val syncTimeFormat = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
+    private val countdownRunnable = object : Runnable {
+        override fun run() {
+            updateCountdowns()
+            handler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +53,9 @@ class MainActivity : Activity() {
         locationsCount = findViewById(R.id.locationsCount)
         notificationsCount = findViewById(R.id.notificationsCount)
         photosCount = findViewById(R.id.photosCount)
+        locationsCountdown = findViewById(R.id.locationsCountdown)
+        photosCountdown = findViewById(R.id.photosCountdown)
+        syncCountdown = findViewById(R.id.syncCountdown)
         exportStatus = findViewById(R.id.exportStatus)
         syncStatus = findViewById(R.id.syncStatus)
         syncPending = findViewById(R.id.syncPending)
@@ -86,7 +98,33 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshUi()
+        updateCountdowns()
         handler.postDelayed({ refreshUi() }, 700)
+        handler.postDelayed(countdownRunnable, 1000L)
+    }
+
+    private fun updateCountdowns() {
+        val now = System.currentTimeMillis()
+        bindCountdown(locationsCountdown, TrackerService.isRunning, TrackerService.nextCaptureAtMs, now)
+        bindCountdown(photosCountdown, PhotoCaptureService.isRunning, PhotoCaptureService.nextCaptureAtMs, now)
+        bindCountdown(syncCountdown, TrackerService.isRunning && SyncScheduler.nextSyncAtMs > 0L, SyncScheduler.nextSyncAtMs, now)
+    }
+
+    private fun bindCountdown(view: TextView, running: Boolean, targetMs: Long, nowMs: Long) {
+        if (!running || targetMs <= 0L) {
+            view.visibility = View.GONE
+            return
+        }
+        val remainingSec = ((targetMs - nowMs) / 1000L).coerceAtLeast(0L)
+        val hours = remainingSec / 3600L
+        val minutes = (remainingSec % 3600L) / 60L
+        val seconds = remainingSec % 60L
+        view.text = if (hours > 0L) {
+            String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+        }
+        view.visibility = View.VISIBLE
     }
 
     override fun onPause() {

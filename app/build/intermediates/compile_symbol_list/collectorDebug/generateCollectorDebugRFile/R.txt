@@ -69,6 +69,7 @@ int id locCoords 0x0
 int id locDetails 0x0
 int id locTime 0x0
 int id locationsCount 0x0
+int id locationsCountdown 0x0
 int id mapAttribution 0x0
 int id mapButton 0x0
 int id mapInfo 0x0
@@ -86,6 +87,7 @@ int id photoStatus 0x0
 int id photoThumb 0x0
 int id photoTime 0x0
 int id photosCount 0x0
+int id photosCountdown 0x0
 int id radioCameraBack 0x0
 int id radioCameraBoth 0x0
 int id radioCameraFront 0x0
@@ -98,6 +100,7 @@ int id settingsTestButton 0x0
 int id statusText 0x0
 int id switchEnabled 0x0
 int id switchPhotosEnabled 0x0
+int id syncCountdown 0x0
 int id syncNowButton 0x0
 int id syncPending 0x0
 int id syncStatus 0x0
@@ -185,10 +188,12 @@ int string photo_meta_no_dim_format 0x0
 int string photo_notification_text 0x0
 int string photo_notification_title 0x0
 int string photo_service_start_error 0x0
+int string photo_status_dark_mark 0x0
 int string photo_status_pending 0x0
 int string photo_status_synced 0x0
 int string receiver_counts_format 0x0
 int string receiver_counts_with_photos_format 0x0
+int string receiver_detail_config 0x0
 int string receiver_detail_created 0x0
 int string receiver_detail_id_format 0x0
 int string receiver_detail_last_seen 0x0
@@ -217,6 +222,9 @@ int string receiver_remote_empty_photos_sub 0x0
 int string receiver_settings_hint 0x0
 int string receiver_subtitle_loading 0x0
 int string receiver_title 0x0
+int string remote_config_hint 0x0
+int string remote_config_saved 0x0
+int string remote_config_title 0x0
 int string remote_error_connection 0x0
 int string remote_error_device_not_found 0x0
 int string remote_error_http 0x0
@@ -308,6 +316,8 @@ int string title_locations 0x0
 int string title_notifications 0x0
 int string title_photos 0x0
 int string unknown_app 0x0
+int string warning_battery_opt 0x0
+int string warning_bg_location 0x0
 int string warning_notif_applock_masked 0x0
 int string warning_notif_applock_message 0x0
 int string warning_notif_applock_title 0x0

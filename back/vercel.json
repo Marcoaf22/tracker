@@ -11,6 +11,10 @@
     {
       "source": "/api/devices/:id/photos",
       "destination": "/api/devices/index.js?__device_id=:id&__resource=photos"
+    },
+    {
+      "source": "/api/devices/:id/config",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=config"
     }
   ]
 }

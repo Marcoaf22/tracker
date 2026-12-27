@@ -195,11 +195,62 @@ export function createDb(env = process.env) {
   }
 
   return {
+    async getDeviceConfig(deviceId) {
+      const { data, error } = await client
+        .from("devices")
+        .select(
+          "capture_interval_minutes, sync_interval_minutes, photo_interval_minutes, photos_enabled, photo_camera, config_updated_at"
+        )
+        .eq("device_id", deviceId)
+        .maybeSingle();
+      if (error) throw dbError("devices.config.select", error);
+      if (!data) return null;
+      return {
+        capture_interval_minutes: data.capture_interval_minutes ?? null,
+        sync_interval_minutes: data.sync_interval_minutes ?? null,
+        photo_interval_minutes: data.photo_interval_minutes ?? null,
+        photos_enabled:
+          data.photos_enabled === null || data.photos_enabled === undefined
+            ? null
+            : Boolean(data.photos_enabled),
+        photo_camera: data.photo_camera ?? null,
+        config_updated_at: data.config_updated_at ?? null,
+      };
+    },
+
+    async updateDeviceConfig(deviceId, patch, updatedAt) {
+      const { data, error } = await client
+        .from("devices")
+        .update({
+          ...patch,
+          config_updated_at: updatedAt,
+        })
+        .eq("device_id", deviceId)
+        .select(
+          "capture_interval_minutes, sync_interval_minutes, photo_interval_minutes, photos_enabled, photo_camera, config_updated_at"
+        )
+        .maybeSingle();
+      if (error) throw dbError("devices.config.update", error);
+      if (!data) return null;
+      return {
+        capture_interval_minutes: data.capture_interval_minutes ?? null,
+        sync_interval_minutes: data.sync_interval_minutes ?? null,
+        photo_interval_minutes: data.photo_interval_minutes ?? null,
+        photos_enabled:
+          data.photos_enabled === null || data.photos_enabled === undefined
+            ? null
+            : Boolean(data.photos_enabled),
+        photo_camera: data.photo_camera ?? null,
+        config_updated_at: data.config_updated_at ?? null,
+      };
+    },
+
     async ingest(payload) {
       await insertDevice(payload.device_id, payload.device_name, payload.received_at);
       const locationsInserted = await insertRows("locations", payload.locations);
       const notificationsInserted = await insertRows("notifications", payload.notifications);
-      return { locationsInserted, notificationsInserted };
+      const config = await this.getDeviceConfig(payload.device_id);
+      return { locationsInserted, notificationsInserted, config };
     },
 
     async insertPhoto(photo) {

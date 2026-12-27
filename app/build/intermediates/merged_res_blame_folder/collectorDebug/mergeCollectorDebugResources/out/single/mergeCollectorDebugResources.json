@@ -16,6 +16,10 @@
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collector-5:\\layout\\activity_settings.xml"
     },
     {
+        "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collectorDebug-4:\\layout_item_photo.xml.flat",
+        "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-8:\\layout\\item_photo.xml"
+    },
+    {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collectorDebug-4:\\drawable_bg_warning.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-8:\\drawable\\bg_warning.xml"
     },
@@ -26,10 +30,6 @@
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collectorDebug-4:\\drawable_bg_button_outline.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-8:\\drawable\\bg_button_outline.xml"
-    },
-    {
-        "merged": "com.marco.tracker.app-collectorDebug-4:/layout_activity_settings.xml.flat",
-        "source": "com.marco.tracker.app-collector-5:/layout/activity_settings.xml"
     },
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collectorDebug-4:\\drawable_ic_service_gear.xml.flat",
@@ -114,9 +114,5 @@
     {
         "merged": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-collectorDebug-4:\\drawable_ic_tracker.xml.flat",
         "source": "C:\\Users\\Marco\\.gradle\\daemon\\9.6.0\\com.marco.tracker.app-main-8:\\drawable\\ic_tracker.xml"
-    },
-    {
-        "merged": "com.marco.tracker.app-collectorDebug-4:/layout_item_photo.xml.flat",
-        "source": "com.marco.tracker.app-main-8:/layout/item_photo.xml"
     }
 ]

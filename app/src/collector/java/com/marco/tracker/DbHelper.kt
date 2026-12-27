@@ -78,6 +78,10 @@ class DbHelper private constructor(context: Context) :
         if (oldVersion < 4) {
             createPhotoTable(db)
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE photo_logs ADD COLUMN is_dark INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE photo_logs ADD COLUMN luma REAL")
+        }
     }
 
     private fun createPhotoTable(db: SQLiteDatabase) {
@@ -91,7 +95,9 @@ class DbHelper private constructor(context: Context) :
                 width INTEGER,
                 height INTEGER,
                 size_bytes INTEGER NOT NULL,
-                synced_at INTEGER
+                synced_at INTEGER,
+                is_dark INTEGER NOT NULL DEFAULT 0,
+                luma REAL
             )
             """.trimIndent()
         )
@@ -365,8 +371,8 @@ class DbHelper private constructor(context: Context) :
         try {
             ids.forEach { id ->
                 db.execSQL(
-                    "UPDATE location_points SET synced_at = ? WHERE id = ? AND synced_at IS NULL",
-                    arrayOf<Any>(syncedAt, id)
+                    "DELETE FROM location_points WHERE id = ?",
+                    arrayOf<Any>(id)
                 )
             }
             db.setTransactionSuccessful()
@@ -411,7 +417,9 @@ class DbHelper private constructor(context: Context) :
         filePath: String,
         width: Int?,
         height: Int?,
-        sizeBytes: Int
+        sizeBytes: Int,
+        isDark: Boolean = false,
+        luma: Float? = null
     ): Long {
         val values = ContentValues().apply {
             put("ts", ts)
@@ -420,6 +428,8 @@ class DbHelper private constructor(context: Context) :
             if (width != null) put("width", width) else putNull("width")
             if (height != null) put("height", height) else putNull("height")
             put("size_bytes", sizeBytes)
+            put("is_dark", if (isDark) 1 else 0)
+            if (luma != null) put("luma", luma.toDouble()) else putNull("luma")
         }
         return try {
             writableDatabase.insertOrThrow("photo_logs", null, values)
@@ -432,7 +442,7 @@ class DbHelper private constructor(context: Context) :
     fun pendingPhotos(limit: Int): List<PhotoRow> {
         val out = ArrayList<PhotoRow>()
         readableDatabase.rawQuery(
-            "SELECT id, ts, camera, file_path, width, height, size_bytes FROM photo_logs " +
+            "SELECT id, ts, camera, file_path, width, height, size_bytes, is_dark, luma FROM photo_logs " +
                 "WHERE synced_at IS NULL ORDER BY id LIMIT ?",
             arrayOf(limit.toString())
         ).use { c ->
@@ -445,7 +455,9 @@ class DbHelper private constructor(context: Context) :
                         filePath = c.getString(3),
                         width = if (c.isNull(4)) null else c.getInt(4),
                         height = if (c.isNull(5)) null else c.getInt(5),
-                        sizeBytes = c.getInt(6)
+                        sizeBytes = c.getInt(6),
+                        isDark = c.getInt(7) != 0,
+                        luma = if (c.isNull(8)) null else c.getFloat(8)
                     )
                 )
             }
@@ -463,7 +475,7 @@ class DbHelper private constructor(context: Context) :
     fun allPhotos(): List<Pair<PhotoRow, Boolean>> {
         val out = ArrayList<Pair<PhotoRow, Boolean>>()
         readableDatabase.rawQuery(
-            "SELECT id, ts, camera, file_path, width, height, size_bytes, synced_at FROM photo_logs " +
+            "SELECT id, ts, camera, file_path, width, height, size_bytes, synced_at, is_dark, luma FROM photo_logs " +
                 "ORDER BY ts DESC, id DESC",
             null
         ).use { c ->
@@ -475,7 +487,9 @@ class DbHelper private constructor(context: Context) :
                     filePath = c.getString(3),
                     width = if (c.isNull(4)) null else c.getInt(4),
                     height = if (c.isNull(5)) null else c.getInt(5),
-                    sizeBytes = c.getInt(6)
+                    sizeBytes = c.getInt(6),
+                    isDark = c.getInt(8) != 0,
+                    luma = if (c.isNull(9)) null else c.getFloat(9)
                 )
                 val synced = !c.isNull(7)
                 out.add(row to synced)
@@ -505,7 +519,7 @@ class DbHelper private constructor(context: Context) :
 
     companion object {
         const val DB_NAME = "tracker.db"
-        const val DB_VERSION = 4
+        const val DB_VERSION = 5
 
         @Volatile
         private var instance: DbHelper? = null

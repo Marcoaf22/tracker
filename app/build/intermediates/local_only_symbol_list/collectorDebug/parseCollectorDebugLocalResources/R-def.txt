@@ -71,6 +71,7 @@ id locCoords
 id locDetails
 id locTime
 id locationsCount
+id locationsCountdown
 id mapAttribution
 id mapButton
 id mapInfo
@@ -88,6 +89,7 @@ id photoStatus
 id photoThumb
 id photoTime
 id photosCount
+id photosCountdown
 id radioCameraBack
 id radioCameraBoth
 id radioCameraFront
@@ -100,6 +102,7 @@ id settingsTestButton
 id statusText
 id switchEnabled
 id switchPhotosEnabled
+id syncCountdown
 id syncNowButton
 id syncPending
 id syncStatus
@@ -187,10 +190,12 @@ string photo_meta_no_dim_format
 string photo_notification_text
 string photo_notification_title
 string photo_service_start_error
+string photo_status_dark_mark
 string photo_status_pending
 string photo_status_synced
 string receiver_counts_format
 string receiver_counts_with_photos_format
+string receiver_detail_config
 string receiver_detail_created
 string receiver_detail_id_format
 string receiver_detail_last_seen
@@ -219,6 +224,9 @@ string receiver_remote_empty_photos_sub
 string receiver_settings_hint
 string receiver_subtitle_loading
 string receiver_title
+string remote_config_hint
+string remote_config_saved
+string remote_config_title
 string remote_error_connection
 string remote_error_device_not_found
 string remote_error_http
@@ -310,6 +318,8 @@ string title_locations
 string title_notifications
 string title_photos
 string unknown_app
+string warning_battery_opt
+string warning_bg_location
 string warning_notif_applock_masked
 string warning_notif_applock_message
 string warning_notif_applock_title

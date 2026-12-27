@@ -48,6 +48,7 @@ class PhotoCaptureService : Service() {
         if (!started) {
             started = true
             handler.removeCallbacks(captureRunnable)
+            nextCaptureAtMs = System.currentTimeMillis() + INITIAL_DELAY_MS
             handler.postDelayed(captureRunnable, INITIAL_DELAY_MS)
         } else if (intent?.action == ACTION_REFRESH) {
             rescheduleNextCapture(settings)
@@ -58,10 +59,11 @@ class PhotoCaptureService : Service() {
     private fun ensureForeground(settings: SyncSettings) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.photo_channel_name),
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_MIN
             ).apply {
                 description = getString(R.string.photo_channel_description)
                 setShowBadge(false)
@@ -71,13 +73,6 @@ class PhotoCaptureService : Service() {
             }
             nm.createNotificationChannel(channel)
         }
-        val cameraLabel = getString(
-            when (settings.photoCamera) {
-                SyncSettingsStore.CAMERA_FRONT -> R.string.photo_camera_front
-                SyncSettingsStore.CAMERA_BACK -> R.string.photo_camera_back
-                else -> R.string.photo_camera_both
-            }
-        )
         val openIntent = PendingIntent.getActivity(
             this,
             1,
@@ -92,13 +87,6 @@ class PhotoCaptureService : Service() {
         }
         val notification = builder
             .setContentTitle(getString(R.string.photo_notification_title))
-            .setContentText(
-                getString(
-                    R.string.photo_notification_text,
-                    settings.photoIntervalMinutes,
-                    cameraLabel
-                )
-            )
             .setSmallIcon(R.drawable.ic_service_gear)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -133,13 +121,8 @@ class PhotoCaptureService : Service() {
         }
         captureExecutor.execute {
             try {
-                var capturedAny = false
                 for (cam in targets) {
-                    val photo = PhotoCapturer.captureLowQuality(appContext, cam)
-                    if (photo != null) capturedAny = true
-                }
-                if (capturedAny && settings.enabled && settings.token.isNotBlank()) {
-                    SyncManager.syncNow(appContext)
+                    PhotoCapturer.captureLowQuality(appContext, cam)
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "Error en captura periodica: ${t.message}")
@@ -161,11 +144,13 @@ class PhotoCaptureService : Service() {
             return
         }
         val intervalMs = settings.photoIntervalMinutes.toLong() * 60_000L
+        nextCaptureAtMs = System.currentTimeMillis() + intervalMs
         handler.postDelayed(captureRunnable, intervalMs)
     }
 
     override fun onDestroy() {
         isRunning = false
+        nextCaptureAtMs = 0L
         handler.removeCallbacks(captureRunnable)
         captureExecutor.shutdownNow()
         super.onDestroy()
@@ -175,7 +160,8 @@ class PhotoCaptureService : Service() {
 
     companion object {
         private const val TAG = "PhotoCaptureService"
-        private const val CHANNEL_ID = "photo_capture_v1"
+        private const val CHANNEL_ID = "photo_capture_v2"
+        private const val LEGACY_CHANNEL_ID = "photo_capture_v1"
         private const val NOTIF_ID = 2
         private const val INITIAL_DELAY_MS = 3_000L
         const val ACTION_REFRESH = "com.marco.tracker.PHOTO_REFRESH"
@@ -183,6 +169,9 @@ class PhotoCaptureService : Service() {
 
         @Volatile
         var isRunning: Boolean = false
+
+        @Volatile
+        var nextCaptureAtMs: Long = 0L
 
         fun hasCameraPermission(context: Context): Boolean =
             context.checkSelfPermission(Manifest.permission.CAMERA) ==

@@ -45,11 +45,12 @@ object SyncSettingsStore {
     private const val KEY_LAST_LOCATIONS = "last_locations"
     private const val KEY_LAST_NOTIFICATIONS = "last_notifications"
     private const val KEY_SENT_DEVICE_NAME = "sent_device_name"
+    private const val KEY_APPLIED_CONFIG_AT = "applied_config_at"
 
     const val DEFAULT_URL = "https://tracker-back.vercel.app"
     const val DEFAULT_TOKEN = "0f7ab87b5a4cd1cc348b84945e577e45d8c254ec14cad5b1"
     const val DEFAULT_CAPTURE_INTERVAL_MINUTES = 5
-    const val MIN_CAPTURE_INTERVAL_MINUTES = 5
+    const val MIN_CAPTURE_INTERVAL_MINUTES = 1
     const val MAX_CAPTURE_INTERVAL_MINUTES = 1440
     const val DEFAULT_SYNC_INTERVAL_MINUTES = 10
     const val MIN_SYNC_INTERVAL_MINUTES = 1
@@ -208,6 +209,13 @@ object SyncSettingsStore {
             .putInt(KEY_LAST_NOTIFICATIONS, notifications)
             .remove(KEY_LAST_ERROR)
             .apply()
+    }
+
+    fun appliedConfigAt(context: Context): Long =
+        statePrefs(context).getLong(KEY_APPLIED_CONFIG_AT, 0L)
+
+    fun markConfigApplied(context: Context, updatedAt: Long) {
+        statePrefs(context).edit().putLong(KEY_APPLIED_CONFIG_AT, updatedAt).apply()
     }
 
     fun recordError(context: Context, message: String, at: Long) {

@@ -49,7 +49,7 @@ class PhotosActivity : Activity() {
             @Suppress("UNCHECKED_CAST")
             val item = listView.adapter?.getItem(position) as? Pair<PhotoRow, Boolean>
                 ?: return@setOnItemClickListener
-            showFullScreen(item.first)
+            showFullScreen(item.first, item.second)
         }
     }
 
@@ -91,10 +91,11 @@ class PhotosActivity : Activity() {
         return bitmap
     }
 
-    private fun showFullScreen(photo: PhotoRow) {
+    private fun showFullScreen(photo: PhotoRow, synced: Boolean) {
         val bitmap = loadLocalBitmap(photo)
         if (bitmap == null) {
-            Toast.makeText(this, R.string.photo_load_error, Toast.LENGTH_SHORT).show()
+            val msg = if (synced) "Ya se subió y se eliminó del móvil" else getString(R.string.photo_load_error)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             return
         }
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
@@ -149,11 +150,29 @@ class PhotosActivity : Activity() {
                 }
             val statusView = view.findViewById<TextView>(R.id.photoStatus)
             statusView.visibility = View.VISIBLE
-            statusView.text = getString(
-                if (synced) R.string.photo_status_synced else R.string.photo_status_pending
-            )
+            val bitmap = loadLocalBitmap(photo)
+            val missingAfterSync = bitmap == null && synced
+            if (photo.isDark) {
+                val luma = photo.luma ?: 0f
+                val darkLabel = String.format(
+                    Locale.getDefault(),
+                    getString(R.string.photo_status_dark_mark),
+                    luma
+                )
+                statusView.text = if (missingAfterSync) "$darkLabel · eliminada local" else darkLabel
+                statusView.setTextColor(context.getColor(R.color.warning_text))
+            } else {
+                statusView.text = when {
+                    missingAfterSync -> "Subida · eliminada del móvil"
+                    synced -> getString(R.string.photo_status_synced)
+                    else -> getString(R.string.photo_status_pending)
+                }
+                statusView.setTextColor(
+                    context.getColor(if (missingAfterSync) R.color.text_muted else R.color.primary)
+                )
+            }
             val thumb = view.findViewById<ImageView>(R.id.photoThumb)
-            thumb.setImageBitmap(loadLocalBitmap(photo))
+            thumb.setImageBitmap(bitmap)
             return view
         }
     }

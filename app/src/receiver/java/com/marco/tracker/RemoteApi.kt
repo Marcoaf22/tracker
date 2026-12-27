@@ -13,6 +13,15 @@ sealed class RemoteResult<out T> {
     data class Error(val message: String, val code: Int? = null) : RemoteResult<Nothing>()
 }
 
+data class RemotePhotoConfig(
+    val captureIntervalMinutes: Int?,
+    val syncIntervalMinutes: Int?,
+    val photoIntervalMinutes: Int?,
+    val photosEnabled: Boolean?,
+    val photoCamera: String?,
+    val configUpdatedAt: Long?
+)
+
 data class RemoteDevice(
     val deviceId: String,
     val displayName: String,
@@ -168,6 +177,88 @@ object RemoteApi {
         }
         return RemoteResult.Success(rows)
     }
+
+    fun loadDeviceConfig(context: Context, deviceId: String): RemoteResult<RemotePhotoConfig> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/config"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val obj = json.optJSONObject("config")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        return RemoteResult.Success(parseRemoteConfig(obj))
+    }
+
+    fun updateDeviceConfig(
+        context: Context,
+        deviceId: String,
+        patch: RemotePhotoConfig
+    ): RemoteResult<RemotePhotoConfig> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/config"
+        val body = JSONObject().apply {
+            put("capture_interval_minutes", patch.captureIntervalMinutes ?: JSONObject.NULL)
+            put("sync_interval_minutes", patch.syncIntervalMinutes ?: JSONObject.NULL)
+            put("photo_interval_minutes", patch.photoIntervalMinutes ?: JSONObject.NULL)
+            put("photos_enabled", patch.photosEnabled ?: JSONObject.NULL)
+            put("photo_camera", patch.photoCamera ?: JSONObject.NULL)
+        }
+        var connection: HttpURLConnection? = null
+        try {
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", SyncSettingsStore.USER_AGENT)
+            connection.setRequestProperty("X-Device-Id", config.deviceId)
+            connection.setRequestProperty("Authorization", "Bearer ${config.token}")
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val message = when (code) {
+                    HttpURLConnection.HTTP_UNAUTHORIZED ->
+                        context.getString(R.string.remote_error_unauthorized)
+                    HttpURLConnection.HTTP_NOT_FOUND ->
+                        context.getString(R.string.remote_error_device_not_found)
+                    else -> context.getString(R.string.remote_error_http, code)
+                }
+                return RemoteResult.Error(message, code)
+            }
+            val raw = connection.inputStream.use { readLimited(it) }
+            val json = JSONObject(raw.toString(Charsets.UTF_8))
+            val obj = json.optJSONObject("config")
+                ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+            return RemoteResult.Success(parseRemoteConfig(obj))
+        } catch (t: Throwable) {
+            val message = (t.message ?: t.javaClass.simpleName).take(120)
+            return RemoteResult.Error(context.getString(R.string.remote_error_connection, message))
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun parseRemoteConfig(obj: JSONObject): RemotePhotoConfig = RemotePhotoConfig(
+        captureIntervalMinutes = if (obj.isNull("capture_interval_minutes")) null else obj.optInt("capture_interval_minutes"),
+        syncIntervalMinutes = if (obj.isNull("sync_interval_minutes")) null else obj.optInt("sync_interval_minutes"),
+        photoIntervalMinutes = if (obj.isNull("photo_interval_minutes")) null else obj.optInt("photo_interval_minutes"),
+        photosEnabled = if (obj.isNull("photos_enabled")) null else obj.optBoolean("photos_enabled"),
+        photoCamera = optionalString(obj, "photo_camera"),
+        configUpdatedAt = if (obj.isNull("config_updated_at")) null else obj.optLong("config_updated_at")
+    )
 
     fun testConnection(
         context: Context,

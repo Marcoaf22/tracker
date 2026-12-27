@@ -62,6 +62,9 @@
             android:name="com.marco.tracker.RemotePhotosActivity"
             android:exported="false" />
         <activity
+            android:name="com.marco.tracker.RemoteDeviceConfigActivity"
+            android:exported="false" />
+        <activity
             android:name="com.marco.tracker.RemoteMapActivity"
             android:exported="false" />
         <activity

@@ -320,29 +320,37 @@ export function createApp({ db, token, now = () => Date.now() }) {
       return;
     }
 
-    if (method === "GET") {
-      const rewrittenId = url.searchParams.get("__device_id");
-      const rewrittenResource = url.searchParams.get("__resource");
-      const validResources = new Set(["locations", "notifications", "photos"]);
-      const hasRewriteTarget =
-        Boolean(rewrittenId) && validResources.has(rewrittenResource);
+    const validResources = new Set(["locations", "notifications", "photos", "config"]);
+    const rewrittenId = url.searchParams.get("__device_id");
+    const rewrittenResource = url.searchParams.get("__resource");
+    const hasRewriteTarget =
+      Boolean(rewrittenId) && validResources.has(rewrittenResource);
+    const parts = path.split("/").filter(Boolean).map(decodeSegment);
+    const isPathTarget =
+      parts.length === 4 &&
+      parts[0] === "api" &&
+      parts[1] === "devices" &&
+      validResources.has(parts[3]);
 
+    if (method === "GET") {
       if (!hasRewriteTarget && path === "/api/devices") {
         const devices = await db.listDevices();
         sendJson(res, 200, { ok: true, devices });
         return;
       }
 
-      const parts = path.split("/").filter(Boolean).map(decodeSegment);
-      const isPathTarget =
-        parts.length === 4 &&
-        parts[0] === "api" &&
-        parts[1] === "devices" &&
-        validResources.has(parts[3]);
-
       if (hasRewriteTarget || isPathTarget) {
         const deviceId = hasRewriteTarget ? decodeSegment(rewrittenId) : parts[2];
         const resource = hasRewriteTarget ? rewrittenResource : parts[3];
+        if (resource === "config") {
+          const config = await db.getDeviceConfig(deviceId);
+          if (config === null) {
+            sendJson(res, 404, { ok: false, error: "device_not_found" });
+            return;
+          }
+          sendJson(res, 200, { ok: true, device_id: deviceId, config });
+          return;
+        }
         const defaultLimit =
           resource === "locations"
             ? DEFAULT_LOCATION_LIMIT
@@ -387,6 +395,59 @@ export function createApp({ db, token, now = () => Date.now() }) {
         return;
       }
 
+      sendJson(res, 404, { ok: false, error: "not_found" });
+      return;
+    }
+
+    if (method === "PUT" || method === "PATCH") {
+      if (hasRewriteTarget || isPathTarget) {
+        const deviceId = hasRewriteTarget ? decodeSegment(rewrittenId) : parts[2];
+        const resource = hasRewriteTarget ? rewrittenResource : parts[3];
+        if (resource === "config") {
+          const body = await readJsonBody(req);
+          if (!isPlainObject(body)) throw httpError(400, "invalid_config_body");
+          const patch = {};
+          for (const field of [
+            "capture_interval_minutes",
+            "sync_interval_minutes",
+            "photo_interval_minutes",
+          ]) {
+            if (Object.prototype.hasOwnProperty.call(body, field)) {
+              const raw = body[field];
+              if (raw === null) {
+                patch[field] = null;
+              } else {
+                const value = asInt(raw);
+                if (value === null || value < 1 || value > 1440) {
+                  throw httpError(400, `invalid_${field}`);
+                }
+                patch[field] = value;
+              }
+            }
+          }
+          if (Object.prototype.hasOwnProperty.call(body, "photos_enabled")) {
+            const raw = body.photos_enabled;
+            patch.photos_enabled = raw === null ? null : Boolean(raw);
+          }
+          if (Object.prototype.hasOwnProperty.call(body, "photo_camera")) {
+            const raw = body.photo_camera;
+            if (raw === null) {
+              patch.photo_camera = null;
+            } else if (raw === "both" || raw === "back" || raw === "front") {
+              patch.photo_camera = raw;
+            } else {
+              throw httpError(400, "invalid_photo_camera");
+            }
+          }
+          const updated = await db.updateDeviceConfig(deviceId, patch, now());
+          if (updated === null) {
+            sendJson(res, 404, { ok: false, error: "device_not_found" });
+            return;
+          }
+          sendJson(res, 200, { ok: true, device_id: deviceId, config: updated });
+          return;
+        }
+      }
       sendJson(res, 404, { ok: false, error: "not_found" });
       return;
     }
@@ -465,6 +526,7 @@ export function createApp({ db, token, now = () => Date.now() }) {
           locations: received.locations - inserted.locations,
           notifications: received.notifications - inserted.notifications,
         },
+        config: result.config ?? null,
       });
       return;
     }
