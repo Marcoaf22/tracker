@@ -1,0 +1,10 @@
+com.marco.tracker.app-receiver-0 C:\Users\Marco\Downloads\git\Recording\app\build\generated\res\pngs\receiver\debug
+com.marco.tracker.app-updated_navigation_xml-1 C:\Users\Marco\Downloads\git\Recording\app\build\generated\updated_navigation_xml\receiverDebug
+com.marco.tracker.app-packageReceiverDebugResources-2 C:\Users\Marco\Downloads\git\Recording\app\build\intermediates\incremental\receiverDebug\packageReceiverDebugResources\merged.dir
+com.marco.tracker.app-packageReceiverDebugResources-3 C:\Users\Marco\Downloads\git\Recording\app\build\intermediates\incremental\receiverDebug\packageReceiverDebugResources\stripped.dir
+com.marco.tracker.app-receiverDebug-4 C:\Users\Marco\Downloads\git\Recording\app\build\intermediates\merged_res\receiverDebug\mergeReceiverDebugResources
+com.marco.tracker.app-debug-5 C:\Users\Marco\Downloads\git\Recording\app\src\debug\res
+com.marco.tracker.app-main-6 C:\Users\Marco\Downloads\git\Recording\app\src\main\res
+com.marco.tracker.app-receiver-7 C:\Users\Marco\Downloads\git\Recording\app\src\receiver\res
+com.marco.tracker.app-receiverDebug-8 C:\Users\Marco\Downloads\git\Recording\app\src\receiverDebug\res
+gradleHome-0 C:\Users\Marco\.gradle

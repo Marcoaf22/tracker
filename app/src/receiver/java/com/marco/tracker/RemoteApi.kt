@@ -1,0 +1,283 @@
+package com.marco.tracker
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+sealed class RemoteResult<out T> {
+    data class Success<T>(val value: T) : RemoteResult<T>()
+    data class Error(val message: String, val code: Int? = null) : RemoteResult<Nothing>()
+}
+
+data class RemoteDevice(
+    val deviceId: String,
+    val displayName: String,
+    val createdAt: Long,
+    val lastSeenAt: Long,
+    val locations: Int,
+    val notifications: Int,
+    val latestLocation: LocationRecord?
+)
+
+object RemoteApi {
+
+    private const val CONNECT_TIMEOUT_MS = 10_000
+    private const val READ_TIMEOUT_MS = 20_000
+    private const val MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+
+    private data class Config(
+        val baseUrl: String,
+        val token: String,
+        val deviceId: String
+    )
+
+    fun loadDevices(context: Context): RemoteResult<List<RemoteDevice>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val json = when (
+            val result = requestJson(
+                context,
+                SyncSettingsStore.devicesUrl(config.baseUrl),
+                config
+            )
+        ) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("devices")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val devices = ArrayList<RemoteDevice>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val deviceId = optionalString(obj, "device_id") ?: continue
+            val name = optionalString(obj, "display_name") ?: deviceId
+            devices.add(
+                RemoteDevice(
+                    deviceId = deviceId,
+                    displayName = name,
+                    createdAt = obj.optLong("created_at", 0L),
+                    lastSeenAt = obj.optLong("last_seen_at", 0L),
+                    locations = obj.optInt("locations", 0),
+                    notifications = obj.optInt("notifications", 0),
+                    latestLocation = obj.optJSONObject("latest_location")?.let { parseLocation(it) }
+                )
+            )
+        }
+        return RemoteResult.Success(devices)
+    }
+
+    fun loadLocations(context: Context, deviceId: String): RemoteResult<List<LocationRecord>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/locations"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("locations")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val locations = ArrayList<LocationRecord>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            parseLocation(obj)?.let { locations.add(it) }
+        }
+        return RemoteResult.Success(locations.sortedBy { it.ts })
+    }
+
+    fun loadNotifications(
+        context: Context,
+        deviceId: String
+    ): RemoteResult<List<Pair<Long, NotificationRow>>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/notifications"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("notifications")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<Pair<Long, NotificationRow>>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optLong("id", 0L)
+            val packageName = optionalString(obj, "package") ?: ""
+            val appLabel = optionalString(obj, "app_label") ?: packageName
+            rows.add(
+                id to NotificationRow(
+                    key = optionalString(obj, "key") ?: "",
+                    packageName = packageName,
+                    appLabel = appLabel,
+                    title = optionalString(obj, "title"),
+                    text = optionalString(obj, "text"),
+                    bigText = optionalString(obj, "big_text"),
+                    textLines = optionalString(obj, "text_lines"),
+                    subText = optionalString(obj, "sub_text"),
+                    category = optionalString(obj, "category"),
+                    postTime = obj.optLong("post_time", 0L),
+                    loggedAt = obj.optLong("logged_at", 0L),
+                    ongoing = obj.optBoolean("ongoing", false)
+                )
+            )
+        }
+        return RemoteResult.Success(rows)
+    }
+
+    fun testConnection(
+        context: Context,
+        baseUrl: String,
+        token: String
+    ): RemoteResult<Int> {
+        if (!SyncSettingsStore.isValidBaseUrl(baseUrl)) {
+            return RemoteResult.Error(context.getString(R.string.settings_error_url))
+        }
+        if (token.isBlank()) {
+            return RemoteResult.Error(context.getString(R.string.settings_error_token))
+        }
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(SyncSettingsStore.devicesUrl(baseUrl))
+                .openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", SyncSettingsStore.USER_AGENT)
+            connection.setRequestProperty("X-Device-Id", SyncSettingsStore.deviceId(context))
+            connection.setRequestProperty("Authorization", "Bearer ${token.trim()}")
+            val code = connection.responseCode
+            return when {
+                code in 200..299 -> RemoteResult.Success(code)
+                code == HttpURLConnection.HTTP_UNAUTHORIZED ->
+                    RemoteResult.Error(
+                        context.getString(R.string.settings_test_unauthorized),
+                        code
+                    )
+                else -> RemoteResult.Error(
+                    context.getString(R.string.settings_test_http, code),
+                    code
+                )
+            }
+        } catch (t: Throwable) {
+            return RemoteResult.Error((t.message ?: t.javaClass.simpleName).take(120))
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun config(context: Context): RemoteResult<Config> {
+        val settings = SyncSettingsStore.load(context)
+        if (!SyncSettingsStore.isValidBaseUrl(settings.baseUrl)) {
+            return RemoteResult.Error(context.getString(R.string.remote_error_url))
+        }
+        if (settings.token.isBlank()) {
+            return RemoteResult.Error(context.getString(R.string.remote_error_token))
+        }
+        return RemoteResult.Success(
+            Config(
+                baseUrl = settings.baseUrl,
+                token = settings.token,
+                deviceId = SyncSettingsStore.deviceId(context)
+            )
+        )
+    }
+
+    private fun requestJson(
+        context: Context,
+        url: String,
+        config: Config
+    ): RemoteResult<JSONObject> {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", SyncSettingsStore.USER_AGENT)
+            connection.setRequestProperty("X-Device-Id", config.deviceId)
+            connection.setRequestProperty("Authorization", "Bearer ${config.token}")
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val message = when (code) {
+                    HttpURLConnection.HTTP_UNAUTHORIZED ->
+                        context.getString(R.string.remote_error_unauthorized)
+                    HttpURLConnection.HTTP_NOT_FOUND ->
+                        context.getString(R.string.remote_error_device_not_found)
+                    else -> context.getString(R.string.remote_error_http, code)
+                }
+                return RemoteResult.Error(message, code)
+            }
+            val raw = connection.inputStream.use { readLimited(it) }
+            val json = try {
+                JSONObject(raw.toString(Charsets.UTF_8))
+            } catch (t: Throwable) {
+                return RemoteResult.Error(
+                    context.getString(R.string.remote_error_invalid_response)
+                )
+            }
+            return RemoteResult.Success(json)
+        } catch (t: Throwable) {
+            val message = (t.message ?: t.javaClass.simpleName).take(120)
+            return RemoteResult.Error(
+                context.getString(R.string.remote_error_connection, message)
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun readLimited(stream: java.io.InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_RESPONSE_BYTES) {
+                throw IOException("Respuesta demasiado grande")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun parseLocation(obj: JSONObject): LocationRecord? {
+        val lat = nullableDouble(obj, "lat") ?: return null
+        val lon = nullableDouble(obj, "lon") ?: return null
+        return LocationRecord(
+            id = obj.optLong("id", 0L),
+            ts = obj.optLong("ts", 0L),
+            lat = lat,
+            lon = lon,
+            accuracy = nullableDouble(obj, "accuracy"),
+            altitude = nullableDouble(obj, "altitude"),
+            speed = nullableDouble(obj, "speed"),
+            provider = optionalString(obj, "provider")
+        )
+    }
+
+    private fun nullableDouble(obj: JSONObject, key: String): Double? {
+        if (obj.isNull(key)) return null
+        val value = obj.optDouble(key, Double.NaN)
+        return if (value.isNaN() || value.isInfinite()) null else value
+    }
+
+    private fun optionalString(obj: JSONObject, key: String): String? {
+        if (obj.isNull(key)) return null
+        return obj.optString(key, "").takeIf { it.isNotEmpty() }
+    }
+}

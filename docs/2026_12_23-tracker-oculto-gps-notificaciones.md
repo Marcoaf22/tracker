@@ -1,0 +1,185 @@
+# Tracker Collector + Receptor
+
+Fecha: 2026-12-23
+Actualizado: 2026-12-25
+Paquetes:
+- Collector: `com.marco.tracker`
+- Receptor: `com.marco.tracker.receiver` (`versionNameSuffix "-receiver"`)
+
+## Objetivo
+
+Generar dos APKs desde el mismo proyecto con flavors de producto:
+- `collector`: captura ubicación y notificaciones, guarda en SQLite local, exporta CSV y sincroniza con un servidor autenticado.
+- `receiver`: solo consulta el servidor; muestra dispositivos, detalle, mapa, historial de ubicaciones y notificaciones remotas. No captura ubicación ni escucha notificaciones.
+
+Uso previsto: dispositivo propio. El collector mantiene una notificación FGS transparente con los intervalos activos; el sistema operativo muestra el indicador de ubicación. No hay selector de rol en tiempo de ejecución.
+
+## Build y variantes
+
+- `app/build.gradle.kts`: `flavorDimensions += "role"`, flavors `collector` y `receiver`; `minSdk 26`, `targetSdk 34`, `compileSdk 36`; Kotlin/Java 17.
+- Dependencia única: `org.osmdroid:osmdroid-android:6.1.20`.
+- Manifests separados por source set:
+  - `app/src/collector/AndroidManifest.xml`: permisos de ubicación/FGS/notificaciones, actividades y servicios del collector.
+  - `app/src/receiver/AndroidManifest.xml`: solo `INTERNET` y `ACCESS_NETWORK_STATE`; actividades del receptor.
+  - `app/src/main/AndroidManifest.xml`: base sin permisos ni componentes.
+- Código del collector en `app/src/collector/java/com/marco/tracker/`; código del receptor en `app/src/receiver/java/com/marco/tracker/`; layouts exclusivos en el `res/layout` de cada flavor.
+- Código compartido en `app/src/main/java/com/marco/tracker/`: `Models.kt`, `MapRenderer.kt`, `LocationAdapter.kt`, `NotificationAdapter.kt`, `SyncSettings.kt`.
+
+Comandos:
+
+```bash
+./gradlew.bat :app:assembleCollectorDebug
+./gradlew.bat :app:assembleReceiverDebug
+./gradlew.bat :app:assembleDebug   # ambos flavors
+```
+
+Salidas:
+- `app/build/outputs/apk/collector/debug/app-collector-debug.apk`
+- `app/build/outputs/apk/receiver/debug/app-receiver-debug.apk`
+
+Estado 2026-12-25: ambos builds compilan. Verificado en manifiestos fusionados que el APK receptor no incluye permisos de ubicación, notificaciones ni `FOREGROUND_SERVICE`; tampoco incluye `TrackerService` ni `NotificationLogService`.
+
+## Collector
+
+### Captura y servicio
+
+- `MainActivity`: pide permisos de ubicación (y `POST_NOTIFICATIONS` en API 33+) y arranca `TrackerService`; muestra estado del servicio, contadores locales, estado de envío, pendientes, exportación CSV y accesos a historial/notificaciones/settings.
+- `TrackerService`: `ForegroundService` con `foregroundServiceType="location"`.
+  - Captura cada intervalo configurable de 5 a 1440 min (default 5), con primera captura inmediata.
+  - Captura one-shot: API 30+ usa `getCurrentLocation` con `CancellationSignal` y timeout de 30 s; API 26-29 usa `requestSingleUpdate`. Sin alarmas exactas.
+  - Notificación propia con canal silencioso de baja importancia `tracker_service_v1`; elimina el canal legado `tracker_fgs`; ícono vectorial propio `ic_service_gear.xml`.
+  - Texto explícito: `Captura cada N min · envío cada M min` o `envío desactivado`. El indicador de privacidad y la entrada FGS del sistema no se pueden ocultar.
+- `NotificationLogService`: `NotificationListenerService`; guarda notificaciones de apps de usuario y aplica `NotificationFilter`.
+- `SyncScheduler`: ligado al FGS; primer envío a los ~5 s y luego cada intervalo de envío configurable (1-1440 min, default 10).
+
+### Settings del collector
+
+- Nombre del dispositivo (default `Build.MODEL`, fallback `Android`), URL, token obligatorio, intervalo de captura, intervalo de envío, switch de envío, probar conexión y guardar.
+- Al guardar: actualiza settings, reprograma scheduler y refresca el servicio; si cambia la URL ofrece reenviar todo el historial o solo lo nuevo.
+- `SyncManager`: lotes de hasta 200 ubicaciones y 200 notificaciones, hasta 50 rondas por corrida; registra/actualiza metadatos del dispositivo y envía `device_name`; deduplica el backend por `(device_id, id)`.
+
+### SQLite y filtros
+
+- `DbHelper`: `SQLiteOpenHelper` singleton (`tracker.db`), escrituras serializadas; `DB_VERSION = 3`.
+- Tablas `location_points` y `notification_logs`; columnas `synced_at` (`NULL` = pendiente); índices `idx_location_synced`, `idx_notification_synced` y los índices v2 de fecha/app/key.
+- Historial de ubicaciones: filtros de fecha (Todo/Hoy/Ayer/7 días/rango), sin filtro de app.
+- Notificaciones: filtros por app, fecha y texto con debounce; `FilterBar` sticky con auto-scroll y estado vacío.
+- `CsvExporter`: exporta tablas a `Android/data/com.marco.tracker/files/*.csv`.
+- Filtro de notificaciones: descarta propias, ongoing, group summary, categorías de sistema y deny-list de paquetes de sistema/MIUI/Google; se puede ajustar con `notification-filter.txt` (`allow=` gana sobre `deny=`).
+
+### Mapa
+
+- `LocationMapActivity` usa `MapRenderer` con tiles OSM (`TileSourceFactory.MAPNIK`), caché privada `files/osmdroid/tiles`, atribución `© OpenStreetMap contributors` y sin API key.
+- Punto único o polilínea cronológica con marcadores Inicio/Fin; span mínimo de bounds `0.006` lon y `0.004` lat para evitar zoom fuera del máximo de tiles OSM cuando los puntos están juntos.
+- `src/debug/AndroidManifest.xml` habilita cleartext solo en debug.
+
+## Receptor
+
+- `ReceiverActivity`: lista de dispositivos del servidor, actualizar, configuración, estados vacío/error y reintento. Click abre `DeviceDetailActivity`.
+- `DeviceDetailActivity`: resumen del dispositivo (última señal, registro, cantidades, último punto) y accesos a mapa remoto, historial y notificaciones remotas.
+- `RemoteLocationsActivity` y `RemoteNotificationsActivity`: listados remotos paginados por límite del backend, con estados vacío/error.
+- `RemoteMapActivity`: mapa OSM con `MapRenderer` y ubicaciones remotas del dispositivo.
+- `SettingsActivity` del receptor: URL, token, guardar y probar conexión; no configura captura porque el receptor no captura.
+- `RemoteApi`: `HttpURLConnection` + `org.json`, timeouts 10 s/20 s, `Authorization: Bearer <token>`, `X-Device-Id`, `User-Agent Tracker/1.0 (com.marco.tracker)`. No usa SQLite local ni servicios de ubicación/notificaciones.
+
+Flujo de uso del receptor:
+1. Iniciar backend con `MOCK_TOKEN` no vacío.
+2. En el receptor, abrir Configuración, cargar URL y token, probar conexión y guardar.
+3. Abrir la lista de dispositivos y consultar detalle, mapa, historial o notificaciones.
+4. Para dispositivo físico/emulador con servidor en la PC: `adb -s <serial> reverse tcp:8787 tcp:8787`; URL `http://127.0.0.1:8787`. Para red real usar la IP del servidor.
+
+## Backend mock
+
+- `mock-server/server.py` con stdlib (`http.server` + `sqlite3`); DB `mock-server/data.db`; bind `127.0.0.1:8787`.
+- Requiere variable `MOCK_TOKEN` no vacía. `/health` es público; todas las rutas de datos exigen `Authorization: Bearer <token>` y responden 401 si falta o no coincide.
+- Endpoints:
+  - `POST /api/ingest` (requiere `X-Device-Id` y token)
+  - `GET /api/devices`
+  - `GET /api/devices/{id}/locations?limit=N`
+  - `GET /api/devices/{id}/notifications?limit=N`
+  - `GET /stats`
+- `limit` opcional: 1-10000, default según endpoint; IDs de dispositivo en path se percent-decodean.
+- Tabla `devices` (`device_id`, `display_name`, `created_at`, `last_seen_at`), backfill desde tablas legadas; dedupe por `(device_id, id)`; lista de dispositivos incluye contadores y `latest_location`.
+- Ejecutar:
+
+```powershell
+$env:MOCK_TOKEN = "cambiar-por-token-largo"
+python mock-server/server.py
+```
+
+Dejar desacoplado en PowerShell:
+
+```powershell
+Start-Process python -ArgumentList 'mock-server/server.py' -WorkingDirectory <repo> `
+  -RedirectStandardOutput mock-server/server.log `
+  -RedirectStandardError mock-server/server.err -WindowStyle Hidden
+```
+
+- Tests: `python mock-server/test_server.py` (5 tests OK al 2026-12-25).
+- Si había un proceso viejo del mock corriendo, reiniciarlo con el token nuevo antes de QA.
+
+## Instalación y permisos
+
+```bash
+S=<serial-adb>
+./gradlew.bat :app:assembleDebug
+adb -s $S install -r app/build/outputs/apk/collector/debug/app-collector-debug.apk
+adb -s $S install -r app/build/outputs/apk/receiver/debug/app-receiver-debug.apk
+```
+
+En MIUI, si `adb install` falla con `INSTALL_FAILED_USER_RESTRICTED`:
+
+```bash
+adb -s $S push app/build/outputs/apk/collector/debug/app-collector-debug.apk /data/local/tmp/app-collector-debug.apk
+MSYS_NO_PATHCONV=1 adb -s $S shell pm install -r -t /data/local/tmp/app-collector-debug.apk
+```
+
+Permisos del collector:
+
+```bash
+adb -s $S shell pm grant com.marco.tracker android.permission.ACCESS_FINE_LOCATION
+adb -s $S shell pm grant com.marco.tracker android.permission.ACCESS_COARSE_LOCATION
+adb -s $S shell pm grant com.marco.tracker android.permission.ACCESS_BACKGROUND_LOCATION
+adb -s $S shell pm grant com.marco.tracker android.permission.POST_NOTIFICATIONS
+adb -s $S shell cmd notification allow_listener com.marco.tracker/com.marco.tracker.NotificationLogService
+adb -s $S shell dumpsys deviceidle whitelist +com.marco.tracker
+adb -s $S shell am start -n com.marco.tracker/.MainActivity
+```
+
+El receptor no necesita permisos de runtime. Para abrir el receptor:
+
+```bash
+adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.ReceiverActivity
+```
+
+## QA e historial
+
+### Verificado antes de los flavors (2026-12-23)
+
+- Base SQLite v2/v3, filtros de notificaciones y ubicaciones, rotación, CSV, mapa OSM y dedupe de sync.
+- Sync al mock legacy sin token, reenvío total y deduplicación por `(device_id, id)`.
+- Permisos y listener reconectados en Xiaomi 22021211RG (munch, HyperOS V816.0.12.0.ULMMIXM, Android 14).
+
+### Verificado el 2026-12-25
+
+- `./gradlew.bat :app:assembleDebug`: OK para collector y receiver.
+- Manifiestos fusionados revisados: collector con permisos completos; receptor solo INTERNET/ACCESS_NETWORK_STATE y sin servicios de captura.
+- `python mock-server/test_server.py`: 5 tests OK.
+
+### Pendiente de QA en dispositivo (sin dispositivo conectado al 2026-12-25)
+
+1. Instalar ambos APKs y configurar URL/token tanto en collector como en receptor.
+2. Collector: verificar permiso runtime de ubicación/notificaciones, primera captura inmediata, intervalo de captura configurable, notificación FGS transparente y sync autenticado.
+3. Receptor: lista de dispositivos, detalle, mapa remoto, historial, notificaciones, prueba de token inválido/401, estados vacíos/error y reintento.
+4. Verificar reconexión del listener de notificaciones y sync tras force-stop/reinicio; confirmar comportamiento real de Doze/MIUI para intervalos de 5/10 min y el indicador de privacidad.
+5. Confirmar bug de notificaciones de WhatsApp con `flags=0x200` (`FLAG_GROUP_SUMMARY`) y eliminar el `Log.d` temporal de `NotificationLogService` cuando se valide.
+
+## Límites conocidos
+
+- El collector mantiene una notificación FGS obligatoria; el ícono de ubicación del sistema no se oculta.
+- El receptor depende de red y del backend; sin token válido no muestra datos.
+- En release, HTTP cleartext no está habilitado; para producción usar HTTPS o configurar red explícitamente.
+- SQLite local y token se guardan sin cifrar en prefs privadas de la app.
+- La captura programada puede verse afectada por Doze/MIUI; requiere whitelist y Autostart para el collector.
+- El listener de notificaciones solo captura desde que está habilitado/conectado.
+- El mapa usa tiles OSM online; sin red no hay fondo de mapa (los puntos igual se dibujan).

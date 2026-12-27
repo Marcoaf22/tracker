@@ -1,0 +1,194 @@
+package com.marco.tracker
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+object SyncManager {
+
+    private const val TAG = "SyncManager"
+    private const val BATCH_LIMIT = 200
+    private const val MAX_BATCHES = 50
+    private const val CONNECT_TIMEOUT_MS = 10_000
+    private const val READ_TIMEOUT_MS = 20_000
+
+    private val running = AtomicBoolean(false)
+
+    data class Result(
+        val ok: Boolean,
+        val locations: Int,
+        val notifications: Int,
+        val error: String? = null,
+        val skipped: Boolean = false
+    )
+
+    fun syncNow(context: Context): Result {
+        val app = context.applicationContext
+        val settings = SyncSettingsStore.load(app)
+        if (!settings.enabled) {
+            return Result(false, 0, 0, "Envio desactivado", skipped = true)
+        }
+        if (settings.token.isBlank()) {
+            val message = "Token requerido"
+            SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
+            return Result(false, 0, 0, message)
+        }
+        if (!running.compareAndSet(false, true)) {
+            return Result(false, 0, 0, "Sincronizacion en curso", skipped = true)
+        }
+        var totalLocations = 0
+        var totalNotifications = 0
+        try {
+            val attemptAt = System.currentTimeMillis()
+            SyncSettingsStore.recordAttempt(app, attemptAt)
+            val db = DbHelper.get(app)
+            val deviceId = SyncSettingsStore.deviceId(app)
+
+            for (round in 0 until MAX_BATCHES) {
+                val locations = db.pendingLocations(BATCH_LIMIT)
+                val notifications = db.pendingNotifications(BATCH_LIMIT)
+                if (locations.isEmpty() && notifications.isEmpty()) {
+                    if (SyncSettingsStore.needsDeviceRegistration(app, settings.deviceName)) {
+                        val code = postBatch(settings, deviceId, locations, notifications)
+                        if (code !in 200..299) {
+                            val message = httpError(code)
+                            SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
+                            Log.w(TAG, "Registro de dispositivo fallo: $message")
+                            return Result(false, totalLocations, totalNotifications, message)
+                        }
+                        SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
+                        continue
+                    }
+                    val now = System.currentTimeMillis()
+                    SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
+                    Log.i(
+                        TAG,
+                        "Sync OK locations=$totalLocations notifications=$totalNotifications"
+                    )
+                    return Result(true, totalLocations, totalNotifications)
+                }
+
+                val code = postBatch(settings, deviceId, locations, notifications)
+                if (code !in 200..299) {
+                    val message = httpError(code)
+                    SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
+                    Log.w(TAG, "Sync fallo: $message")
+                    return Result(false, totalLocations, totalNotifications, message)
+                }
+
+                SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
+                val syncedAt = System.currentTimeMillis()
+                db.markLocationsSynced(locations.map { it.first }, syncedAt)
+                db.markNotificationsSynced(notifications.map { it.first }, syncedAt)
+                totalLocations += locations.size
+                totalNotifications += notifications.size
+            }
+
+            val now = System.currentTimeMillis()
+            SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
+            Log.i(
+                TAG,
+                "Sync OK (limite de lotes) locations=$totalLocations notifications=$totalNotifications"
+            )
+            return Result(true, totalLocations, totalNotifications)
+        } catch (t: Throwable) {
+            val message = (t.message ?: t.javaClass.simpleName).take(160)
+            SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
+            Log.w(TAG, "Sync error: ${t.javaClass.simpleName}: $message")
+            return Result(false, totalLocations, totalNotifications, message)
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private fun httpError(code: Int): String =
+        if (code == HttpURLConnection.HTTP_UNAUTHORIZED) "HTTP 401: token invalido"
+        else "HTTP $code"
+
+    private fun postBatch(
+        settings: SyncSettings,
+        deviceId: String,
+        locations: List<Pair<Long, LocationRecord>>,
+        notifications: List<Pair<Long, NotificationRow>>
+    ): Int {
+        val root = JSONObject()
+        root.put("device_id", deviceId)
+        root.put("device_name", settings.deviceName)
+        root.put("batch_id", UUID.randomUUID().toString())
+        root.put("sent_at", System.currentTimeMillis())
+
+        val locationsArray = JSONArray()
+        locations.forEach { (id, row) ->
+            locationsArray.put(JSONObject().apply {
+                put("id", id)
+                put("ts", row.ts)
+                put("lat", row.lat)
+                put("lon", row.lon)
+                put("accuracy", row.accuracy ?: JSONObject.NULL)
+                put("altitude", row.altitude ?: JSONObject.NULL)
+                put("speed", row.speed ?: JSONObject.NULL)
+                put("provider", row.provider ?: JSONObject.NULL)
+            })
+        }
+        root.put("locations", locationsArray)
+
+        val notificationsArray = JSONArray()
+        notifications.forEach { (id, row) ->
+            notificationsArray.put(JSONObject().apply {
+                put("id", id)
+                put("key", row.key)
+                put("package", row.packageName)
+                put("app_label", row.appLabel)
+                put("title", row.title ?: JSONObject.NULL)
+                put("text", row.text ?: JSONObject.NULL)
+                put("big_text", row.bigText ?: JSONObject.NULL)
+                put("text_lines", row.textLines ?: JSONObject.NULL)
+                put("sub_text", row.subText ?: JSONObject.NULL)
+                put("category", row.category ?: JSONObject.NULL)
+                put("post_time", row.postTime)
+                put("logged_at", row.loggedAt)
+                put("ongoing", row.ongoing)
+            })
+        }
+        root.put("notifications", notificationsArray)
+
+        val bytes = root.toString().toByteArray(Charsets.UTF_8)
+        val connection = URL(SyncSettingsStore.ingestUrl(settings.baseUrl))
+            .openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", SyncSettingsStore.USER_AGENT)
+            connection.setRequestProperty("X-Device-Id", deviceId)
+            if (settings.token.isNotBlank()) {
+                connection.setRequestProperty("Authorization", "Bearer ${settings.token}")
+            }
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            stream?.use { input ->
+                val buffer = ByteArray(1024)
+                var total = 0
+                while (total < 64 * 1024) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                }
+            }
+            return code
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
