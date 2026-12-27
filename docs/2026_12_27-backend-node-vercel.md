@@ -19,16 +19,23 @@ Backend simple en Node.js para desplegar en Vercel, con una key fija (sin login 
 
 ```text
 back/
-  api/[...path].js      # entrada única de Vercel (catch-all)
-  src/app.js            # router, validación, auth y respuestas HTTP
-  src/db.js             # cliente Supabase (service role) y queries
-  sql/schema.sql        # tablas, índices, vista device_overview y RLS
-  scripts/dev.mjs       # servidor local con node:http
+  api/ingest.js                     # POST /api/ingest
+  api/health.js                     # GET /api/health
+  api/devices/index.js              # GET /api/devices
+  api/devices/[id]/locations.js     # GET /api/devices/:id/locations
+  api/devices/[id]/notifications.js # GET /api/devices/:id/notifications
+  src/vercel.js                     # handler compartido (lazy init)
+  src/app.js                        # router, validación, auth y respuestas HTTP
+  src/db.js                         # cliente Supabase (service role) y queries
+  sql/schema.sql                    # tablas, índices, RLS y notify pgrst
+  scripts/dev.mjs                   # servidor local con node:http
   .env.example
   .gitignore
   package.json
   README.md
 ```
+
+Nota: el catch-all `api/[...path].js` no matcheaba rutas de varios segmentos en Vercel; por eso se usan archivos de ruta explícitos con `[id]`.
 
 Dependencia única: `@supabase/supabase-js`.
 Variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_KEY`.

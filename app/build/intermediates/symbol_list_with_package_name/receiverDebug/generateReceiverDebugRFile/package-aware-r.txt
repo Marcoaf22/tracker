@@ -10,6 +10,9 @@ color stroke
 color text_body
 color text_muted
 color text_primary
+color warning_bg
+color warning_stroke
+color warning_text
 color white
 color white_70
 drawable bg_button
@@ -21,6 +24,7 @@ drawable bg_chip_selected
 drawable bg_icon_circle
 drawable bg_pill
 drawable bg_search
+drawable bg_warning
 drawable ic_arrow_back
 drawable ic_bell
 drawable ic_chevron
@@ -246,5 +250,10 @@ string sync_title
 string title_locations
 string title_notifications
 string unknown_app
+string warning_notif_applock_masked
+string warning_notif_applock_message
+string warning_notif_applock_title
+string warning_notif_listener_off
+string warning_notif_open_settings
 style AppTheme
 style FilterChip

@@ -6,6 +6,11 @@
     <string name="status_running_gps_off">● Servicio activo · GPS apagado</string>
     <string name="status_stopped">● Servicio detenido</string>
     <string name="status_location_permission">● Falta permiso de ubicación</string>
+    <string name="warning_notif_listener_off">⚠ Acceso a notificaciones desactivado: la app no podrá capturar mensajes. Tocá para habilitarlo.</string>
+    <string name="warning_notif_applock_masked">⚠ Bloqueo de apps oculta notificaciones (HyperOS/MIUI): las apps protegidas (ej. WhatsApp) no se podrán capturar. Revisá Ajustes → Aplicaciones → Bloqueo de aplicaciones.</string>
+    <string name="warning_notif_applock_title">Notificaciones ocultas por Bloqueo de apps</string>
+    <string name="warning_notif_applock_message">El sistema está enmascarando notificaciones antes de entregarlas a Tracker. Para capturarlas, abrí Ajustes → Aplicaciones → Bloqueo de aplicaciones y permití mostrar el contenido de las notificaciones (o quitá el bloqueo de la app).</string>
+    <string name="warning_notif_open_settings">Abrir Ajustes</string>
     <string name="permission_location_required">Sin permiso de ubicación no se puede iniciar el servicio</string>
     <string name="service_start_error">No se pudo iniciar el servicio de ubicación</string>
     <string name="service_channel_name">Servicio de ubicación</string>
@@ -70,7 +75,7 @@
     <string name="settings_enabled">Enviar datos al servidor</string>
     <string name="settings_enabled_hint">Las ubicaciones y notificaciones se envían periódicamente al servidor configurado. El token es obligatorio.</string>
     <string name="settings_url_label">URL del servidor</string>
-    <string name="settings_url_hint">http://127.0.0.1:8787</string>
+    <string name="settings_url_hint">https://tracker-back.vercel.app</string>
     <string name="settings_token_label">Token de acceso</string>
     <string name="settings_token_hint">Obligatorio; se envía como Authorization: Bearer …</string>
     <string name="settings_device_name_label">Nombre del dispositivo</string>

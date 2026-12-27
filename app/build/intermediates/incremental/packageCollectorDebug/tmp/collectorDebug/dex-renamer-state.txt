@@ -1,4 +1,4 @@
-#Sun Dec 27 11:47:53 BOT 2026
+#Sun Dec 27 15:42:08 BOT 2026
 base.0=C\:\\Users\\Marco\\Downloads\\git\\Recording\\app\\build\\intermediates\\dex\\collectorDebug\\mergeExtDexCollectorDebug\\classes.dex
 base.1=C\:\\Users\\Marco\\Downloads\\git\\Recording\\app\\build\\intermediates\\dex\\collectorDebug\\mergeProjectDexCollectorDebug\\0\\classes.dex
 base.2=C\:\\Users\\Marco\\Downloads\\git\\Recording\\app\\build\\intermediates\\dex\\collectorDebug\\mergeProjectDexCollectorDebug\\1\\classes.dex

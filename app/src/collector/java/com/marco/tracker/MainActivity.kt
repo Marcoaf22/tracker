@@ -2,6 +2,7 @@ package com.marco.tracker
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.widget.TextView
@@ -21,6 +23,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
+    private lateinit var notificationWarning: TextView
     private lateinit var locationsCount: TextView
     private lateinit var notificationsCount: TextView
     private lateinit var exportStatus: TextView
@@ -36,6 +39,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         statusText = findViewById(R.id.statusText)
+        notificationWarning = findViewById(R.id.notificationWarning)
         locationsCount = findViewById(R.id.locationsCount)
         notificationsCount = findViewById(R.id.notificationsCount)
         exportStatus = findViewById(R.id.exportStatus)
@@ -140,6 +144,7 @@ class MainActivity : Activity() {
             TrackerService.isRunning -> getString(R.string.status_running_gps_off)
             else -> getString(R.string.status_stopped)
         }
+        renderNotificationWarning(NotificationCaptureStatus.check(this))
         val appContext = applicationContext
         val timeFormat = this.timeFormat
         val syncTimeFormat = this.syncTimeFormat
@@ -174,6 +179,48 @@ class MainActivity : Activity() {
                 syncPending.text = SyncText.pending(this, pendingLocations, pendingNotifications)
             }
         }.start()
+    }
+
+    private fun renderNotificationWarning(state: NotificationCaptureState) {
+        when (state) {
+            NotificationCaptureState.OK -> {
+                notificationWarning.visibility = View.GONE
+                notificationWarning.setOnClickListener(null)
+            }
+            NotificationCaptureState.LISTENER_DISABLED -> {
+                notificationWarning.text = getString(R.string.warning_notif_listener_off)
+                notificationWarning.visibility = View.VISIBLE
+                notificationWarning.setOnClickListener {
+                    openSettingsSafe(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+            NotificationCaptureState.APPLOCK_MASKED -> {
+                notificationWarning.text = getString(R.string.warning_notif_applock_masked)
+                notificationWarning.visibility = View.VISIBLE
+                notificationWarning.setOnClickListener {
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.warning_notif_applock_title)
+                        .setMessage(R.string.warning_notif_applock_message)
+                        .setPositiveButton(R.string.warning_notif_open_settings) { _, _ ->
+                            openSettingsSafe(Intent(Settings.ACTION_SETTINGS))
+                        }
+                        .setNegativeButton(R.string.settings_cancel, null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun openSettingsSafe(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo abrir Ajustes: ${t.message}")
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun syncNow() {

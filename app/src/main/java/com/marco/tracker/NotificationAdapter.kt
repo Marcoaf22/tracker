@@ -1,6 +1,12 @@
 package com.marco.tracker
 
 import android.content.Context
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +22,7 @@ class NotificationAdapter(
 ) : BaseAdapter() {
 
     private val timeFormat = SimpleDateFormat("d MMM · HH:mm:ss", Locale.getDefault())
+    private val mutedColor = context.getColor(R.color.text_muted)
 
     override fun getCount(): Int = items.size
 
@@ -28,8 +35,17 @@ class NotificationAdapter(
             ?: LayoutInflater.from(context).inflate(R.layout.item_notification, parent, false)
         val n = items[position].second
 
-        view.findViewById<TextView>(R.id.notifApp).text =
-            n.appLabel.ifBlank { context.getString(R.string.unknown_app) }
+        val label = n.appLabel.ifBlank { context.getString(R.string.unknown_app) }
+        val header = SpannableStringBuilder(label)
+        if (n.packageName.isNotBlank() && n.packageName != label) {
+            val start = header.length
+            header.append("  ·  ").append(n.packageName)
+            val end = header.length
+            header.setSpan(ForegroundColorSpan(mutedColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            header.setSpan(StyleSpan(Typeface.NORMAL), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            header.setSpan(AbsoluteSizeSpan(11, true), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        view.findViewById<TextView>(R.id.notifApp).text = header
         view.findViewById<TextView>(R.id.notifTime).text = timeFormat.format(Date(n.postTime))
 
         val titleView = view.findViewById<TextView>(R.id.notifTitle)
@@ -51,10 +67,14 @@ class NotificationAdapter(
             bodyView.text = body
         }
 
-        val meta = ArrayList<String>()
-        meta.add(n.packageName)
-        n.category?.let { meta.add(it) }
-        view.findViewById<TextView>(R.id.notifMeta).text = meta.joinToString("  ·  ")
+        val metaView = view.findViewById<TextView>(R.id.notifMeta)
+        val category = n.category?.takeIf { it.isNotBlank() }
+        if (category == null) {
+            metaView.visibility = View.GONE
+        } else {
+            metaView.visibility = View.VISIBLE
+            metaView.text = category
+        }
         return view
     }
 }

@@ -40,7 +40,8 @@ object SyncSettingsStore {
     private const val KEY_LAST_NOTIFICATIONS = "last_notifications"
     private const val KEY_SENT_DEVICE_NAME = "sent_device_name"
 
-    const val DEFAULT_URL = "http://127.0.0.1:8787"
+    const val DEFAULT_URL = "https://tracker-back.vercel.app"
+    const val DEFAULT_TOKEN = "0f7ab87b5a4cd1cc348b84945e577e45d8c254ec14cad5b1"
     const val DEFAULT_CAPTURE_INTERVAL_MINUTES = 5
     const val MIN_CAPTURE_INTERVAL_MINUTES = 5
     const val MAX_CAPTURE_INTERVAL_MINUTES = 1440
@@ -70,7 +71,7 @@ object SyncSettingsStore {
         return SyncSettings(
             enabled = p.getBoolean(KEY_ENABLED, true),
             baseUrl = normalizeBaseUrl(p.getString(KEY_BASE_URL, DEFAULT_URL) ?: DEFAULT_URL),
-            token = p.getString(KEY_TOKEN, "") ?: "",
+            token = p.getString(KEY_TOKEN, DEFAULT_TOKEN) ?: DEFAULT_TOKEN,
             captureIntervalMinutes = p.getInt(KEY_CAPTURE_INTERVAL, DEFAULT_CAPTURE_INTERVAL_MINUTES)
                 .coerceIn(MIN_CAPTURE_INTERVAL_MINUTES, MAX_CAPTURE_INTERVAL_MINUTES),
             syncIntervalMinutes = p.getInt(KEY_SYNC_INTERVAL, DEFAULT_SYNC_INTERVAL_MINUTES)
@@ -130,7 +131,7 @@ object SyncSettingsStore {
 
     fun devicesUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/api/devices"
 
-    fun healthUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/health"
+    fun healthUrl(baseUrl: String): String = normalizeBaseUrl(baseUrl) + "/api/health"
 
     fun deviceId(context: Context): String {
         val p = prefs(context)

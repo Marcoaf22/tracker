@@ -1,5 +1,5 @@
-import { createApp } from "../src/app.js";
-import { createDb } from "../src/db.js";
+import { createApp } from "./app.js";
+import { createDb } from "./db.js";
 
 let app;
 

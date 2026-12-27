@@ -1,5 +1,5 @@
 import http from "node:http";
-import handler from "../api/[...path].js";
+import handler from "../src/vercel.js";
 
 const port = Number(process.env.PORT || 3000);
 
