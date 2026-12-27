@@ -1,68 +1,65 @@
 # Backend Node para Vercel
 
 Fecha: 2026-12-27
-Estado: pendiente de ejecución
+Estado: implementado en `back/`
 
 ## Objetivo
 
-Crear un backend simple en Node.js para desplegar en Vercel, con un único usuario mediante token fijo, compatible con el contrato actual que consumen el collector y el receptor. Sin capturas de pantalla por ahora.
+Backend simple en Node.js para desplegar en Vercel, con una key fija (sin login ni usuarios), compatible con el contrato que consumen el collector y el receptor. Persistencia en Supabase (Postgres).
 
 ## Supuestos
 
-- Proyecto nuevo en `vercel-api/`; no reemplaza ni modifica `mock-server/`.
-- Un solo usuario: token fijo `API_TOKEN` en variables de entorno; sin login ni registro. Todas las rutas salvo `/health` exigen `Authorization: Bearer <token>`.
-- Persistencia en Neon Postgres (integrado con Vercel). Vercel no permite SQLite persistente en el filesystem serverless.
-- Base nueva, sin migrar los datos actuales de `mock-server/data.db`.
-- Node.js ESM, sin framework ni build step: una función Vercel catch-all y lógica separada en `src/`.
+- Proyecto en `back/`; no reemplaza ni modifica `mock-server/`.
+- Un solo usuario: key fija `API_KEY` en variables de entorno; todas las rutas salvo `/api/health` exigen `Authorization: Bearer <API_KEY>`.
+- Base nueva en Supabase; no se migran los datos de `mock-server/data.db`.
+- Node.js ESM, sin framework ni build step; una función Vercel catch-all (`api/[...path].js`) y lógica en `src/`.
 - La app Android no se modifica: solo se cambia URL y token en Configuración.
 
 ## Estructura
 
 ```text
-vercel-api/
-  api/index.js          # entrada única de Vercel
-  src/app.js            # router y handlers HTTP
-  src/db.js             # conexión Neon, schema e inserciones
-  scripts/init-db.mjs   # creación manual de tablas
-  scripts/smoke.mjs     # prueba end-to-end contra URL y token
+back/
+  api/[...path].js      # entrada única de Vercel (catch-all)
+  src/app.js            # router, validación, auth y respuestas HTTP
+  src/db.js             # cliente Supabase (service role) y queries
+  sql/schema.sql        # tablas, índices, vista device_overview y RLS
+  scripts/dev.mjs       # servidor local con node:http
   .env.example
   .gitignore
   package.json
-  vercel.json
   README.md
 ```
 
-Dependencia única: `@neondatabase/serverless`.
-Variables: `DATABASE_URL` y `API_TOKEN`.
+Dependencia única: `@supabase/supabase-js`.
+Variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_KEY`.
 
 ## API
 
-Mismo contrato que consume la Android:
-
-- `POST /api/ingest`
+- `POST /api/ingest` (guardar lote; dedup por `(device_id, id)`, crea device aunque el lote venga vacío)
 - `GET /api/devices`
-- `GET /api/devices/{id}/locations?limit=N`
-- `GET /api/devices/{id}/notifications?limit=N`
-- `GET /stats`
-- `GET /health` (público)
+- `GET /api/devices/{id}/locations?limit=N` (default 5000)
+- `GET /api/devices/{id}/notifications?limit=N` (default 2000)
+- `GET /api/health` (público)
+
+Se quitó `/stats` (ninguna app lo usa) y la tabla `batches`. Quedan `devices`, `locations`, `notifications` y la vista `device_overview` (contadores + último punto en una consulta).
 
 ## Implementación
 
-- Esquema Postgres: `devices`, `locations`, `notifications`, `batches`; deduplicación por `(device_id, id)` y contadores de dispositivos.
-- Ingesta en bloque con una sola consulta por tabla (`ON CONFLICT DO NOTHING`) para lotes de hasta 200 ubicaciones y 200 notificaciones dentro del tiempo de una función Vercel.
-- Auth con comparación timing-safe, límites y respuestas de error equivalentes al backend Python.
-- Límite de body alineado al máximo práctico de Vercel (~4 MB).
-- Schema creado con `npm run db:init` y verificación perezosa en la primera request.
+- Upsert de device con `ignoreDuplicates` para no pisar `created_at`; update de `last_seen_at` y `display_name`.
+- Inserción en bloque con `upsert(..., { ignoreDuplicates: true }).select('id')`; insertados = filas devueltas, duplicados = recibidos - insertados.
+- Sin transacción entre llamadas REST; los reintentos son idempotentes por PK compuesta.
+- Auth con SHA-256 + `timingSafeEqual`; límite de body 4 MB; mismos códigos/errores que el mock Python.
+- RLS activado sin policies públicas; solo service role accede.
 
-## Verificación y deploy
+## Deploy
 
-1. `node --check` y `npm install`.
-2. Prueba local con `vercel dev` + Neon si están las variables; si no, sigue disponible el mock Python.
-3. `npm run smoke` contra la URL desplegada: health, 401 sin token, ingest, deduplicación, listados y stats.
-4. En Vercel: importar repo con Root Directory `vercel-api`, conectar Neon y cargar `DATABASE_URL` y `API_TOKEN`.
-5. En el collector y el receptor, configurar la URL `https://...vercel.app` y el mismo token.
+1. Supabase: ejecutar `back/sql/schema.sql` en el SQL Editor.
+2. Generar key: `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`.
+3. Vercel: importar repo, Root Directory `back`, cargar `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_KEY`.
+4. En collector y receptor: URL `https://...vercel.app` y la misma key.
 
-## Pendiente / próximos pasos
+## Verificación
 
-- Confirmar Neon Postgres + token fijo con base nueva.
-- Implementar el proyecto cuando se retome.
+- `node --check` OK en todos los archivos.
+- Handler probado con DB en memoria (health, 401, ingest, duplicados, device vacío, listados, límites, 404, JSON inválido): OK.
+- No se pudo probar contra Supabase real desde este entorno (sin `npm` ni credenciales); falta deploy real y `curl` del README.

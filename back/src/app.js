@@ -1,0 +1,355 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
+const MAX_BODY = 4 * 1024 * 1024;
+const DEFAULT_LOCATION_LIMIT = 5000;
+const DEFAULT_NOTIFICATION_LIMIT = 2000;
+const MAX_LIMIT = 10000;
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function asInt(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.trunc(value) : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!/^[+-]?\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asFloat(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asText(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function parseIngest(body) {
+  if (!isPlainObject(body)) {
+    throw httpError(400, "El cuerpo debe ser un objeto JSON");
+  }
+  if (typeof body.device_id !== "string" || !body.device_id.trim()) {
+    throw httpError(400, "Falta device_id");
+  }
+  const deviceId = body.device_id.trim().slice(0, 128);
+
+  let deviceName = asText(body.device_name);
+  if (deviceName !== null) {
+    deviceName = deviceName.trim().slice(0, 80) || null;
+  }
+  const batchId = asText(body.batch_id) ?? "";
+
+  const rawLocations = body.locations || [];
+  const rawNotifications = body.notifications || [];
+  if (!Array.isArray(rawLocations) || !Array.isArray(rawNotifications)) {
+    throw httpError(400, "locations y notifications deben ser listas");
+  }
+
+  const receivedAt = Date.now();
+  const locations = [];
+  for (const item of rawLocations) {
+    if (!isPlainObject(item)) continue;
+    const id = asInt(item.id);
+    if (id === null) continue;
+    locations.push({
+      device_id: deviceId,
+      id,
+      ts: asInt(item.ts),
+      lat: asFloat(item.lat),
+      lon: asFloat(item.lon),
+      accuracy: asFloat(item.accuracy),
+      altitude: asFloat(item.altitude),
+      speed: asFloat(item.speed),
+      provider: asText(item.provider),
+      received_at: receivedAt,
+      payload: item,
+    });
+  }
+
+  const notifications = [];
+  for (const item of rawNotifications) {
+    if (!isPlainObject(item)) continue;
+    const id = asInt(item.id);
+    if (id === null) continue;
+    notifications.push({
+      device_id: deviceId,
+      id,
+      key: asText(item.key),
+      package_name: asText(item.package),
+      app_label: asText(item.app_label),
+      title: asText(item.title),
+      text: asText(item.text),
+      big_text: asText(item.big_text),
+      text_lines: asText(item.text_lines),
+      sub_text: asText(item.sub_text),
+      category: asText(item.category),
+      post_time: asInt(item.post_time),
+      logged_at: asInt(item.logged_at),
+      ongoing: Boolean(item.ongoing),
+      received_at: receivedAt,
+      payload: item,
+    });
+  }
+
+  return {
+    device_id: deviceId,
+    device_name: deviceName,
+    batch_id: batchId,
+    received_at: receivedAt,
+    receivedLocations: rawLocations.length,
+    receivedNotifications: rawNotifications.length,
+    locations,
+    notifications,
+  };
+}
+
+function parseLimit(raw, fallback) {
+  if (raw === null || raw === undefined) return fallback;
+  const text = String(raw).trim();
+  if (!/^[+-]?\d+$/.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_LIMIT) return null;
+  return value;
+}
+
+function isAuthorized(headers, expected) {
+  if (!expected) return false;
+  const header = headers?.authorization ?? headers?.Authorization ?? "";
+  const value = String(header).trim();
+  if (!value.startsWith("Bearer ")) return false;
+  const provided = value.slice("Bearer ".length).trim();
+  const a = createHash("sha256").update(provided, "utf8").digest();
+  const b = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(a, b);
+}
+
+function decodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function sendJson(res, status, payload) {
+  const data = Buffer.from(JSON.stringify(payload), "utf8");
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Length", String(data.length));
+  res.setHeader("Cache-Control", "no-store");
+  res.end(data);
+}
+
+function parseJsonBytes(buffer) {
+  if (buffer.length === 0) throw httpError(400, "invalid_body_size");
+  if (buffer.length > MAX_BODY) throw httpError(413, "invalid_body_size");
+  try {
+    return JSON.parse(buffer.toString("utf8"));
+  } catch {
+    throw httpError(400, "invalid_json");
+  }
+}
+
+function readStream(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let failed = false;
+    req.on("data", (chunk) => {
+      if (failed) return;
+      const buffer = Buffer.from(chunk);
+      total += buffer.length;
+      if (total > MAX_BODY) {
+        failed = true;
+        reject(httpError(413, "invalid_body_size"));
+        req.destroy?.();
+        return;
+      }
+      chunks.push(buffer);
+    });
+    req.on("end", () => {
+      if (!failed) resolve(Buffer.concat(chunks));
+    });
+    req.on("error", (error) => {
+      if (!failed) reject(error);
+    });
+  });
+}
+
+async function readJsonBody(req) {
+  const headers = req.headers ?? {};
+  const rawLength = headers["content-length"] ?? headers["Content-Length"];
+  if (rawLength !== undefined && rawLength !== null && rawLength !== "") {
+    const text = String(rawLength).trim();
+    if (!/^\d+$/.test(text)) throw httpError(400, "invalid_content_length");
+    const declared = Number(text);
+    if (declared > MAX_BODY) throw httpError(413, "invalid_body_size");
+    if (declared <= 0) throw httpError(400, "invalid_body_size");
+  }
+
+  let body;
+  try {
+    body = req.body;
+  } catch {
+    throw httpError(400, "invalid_json");
+  }
+
+  if (body !== undefined) {
+    if (Buffer.isBuffer(body) || body instanceof Uint8Array) {
+      return parseJsonBytes(Buffer.from(body));
+    }
+    if (typeof body === "string") {
+      return parseJsonBytes(Buffer.from(body, "utf8"));
+    }
+    return body;
+  }
+
+  const bytes = await readStream(req);
+  if (bytes.length === 0) throw httpError(400, "invalid_body_size");
+  return parseJsonBytes(bytes);
+}
+
+export function createApp({ db, token, now = () => Date.now() }) {
+  const expectedToken = typeof token === "string" ? token.trim() : "";
+
+  return async function handler(req, res) {
+    try {
+      await route(req, res);
+    } catch (error) {
+      if (res.writableEnded) return;
+      const status = error?.status;
+      if (status && status < 500) {
+        sendJson(res, status, { ok: false, error: error.message });
+        return;
+      }
+      console.error("handler error:", error?.stack ?? error);
+      sendJson(res, 500, { ok: false, error: "internal_error" });
+    }
+  };
+
+  async function route(req, res) {
+    const method = String(req.method || "GET").toUpperCase();
+    const url = new URL(req.url || "/", "http://localhost");
+    const path = url.pathname;
+
+    if (method === "GET" && (path === "/health" || path === "/api/health")) {
+      sendJson(res, 200, { ok: true, service: "tracker-back", time: now() });
+      return;
+    }
+
+    if (!isAuthorized(req.headers, expectedToken)) {
+      sendJson(res, 401, { ok: false, error: "unauthorized" });
+      return;
+    }
+
+    if (method === "GET") {
+      if (path === "/api/devices") {
+        const devices = await db.listDevices();
+        sendJson(res, 200, { ok: true, devices });
+        return;
+      }
+
+      const parts = path.split("/").filter(Boolean).map(decodeSegment);
+      if (
+        parts.length === 4 &&
+        parts[0] === "api" &&
+        parts[1] === "devices" &&
+        (parts[3] === "locations" || parts[3] === "notifications")
+      ) {
+        const deviceId = parts[2];
+        const isLocations = parts[3] === "locations";
+        const limit = parseLimit(
+          url.searchParams.get("limit"),
+          isLocations ? DEFAULT_LOCATION_LIMIT : DEFAULT_NOTIFICATION_LIMIT
+        );
+        if (limit === null) {
+          sendJson(res, 400, { ok: false, error: "invalid_limit" });
+          return;
+        }
+        if (!(await db.deviceExists(deviceId))) {
+          sendJson(res, 404, { ok: false, error: "device_not_found" });
+          return;
+        }
+        if (isLocations) {
+          const locations = await db.deviceLocations(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: locations.length,
+            locations,
+          });
+        } else {
+          const notifications = await db.deviceNotifications(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: notifications.length,
+            notifications,
+          });
+        }
+        return;
+      }
+
+      sendJson(res, 404, { ok: false, error: "not_found" });
+      return;
+    }
+
+    if (method === "POST") {
+      if (path !== "/api/ingest") {
+        sendJson(res, 404, { ok: false, error: "not_found" });
+        return;
+      }
+      const body = await readJsonBody(req);
+      const payload = parseIngest(body);
+      const result = await db.ingest(payload);
+      const received = {
+        locations: payload.receivedLocations,
+        notifications: payload.receivedNotifications,
+      };
+      const inserted = {
+        locations: result.locationsInserted,
+        notifications: result.notificationsInserted,
+      };
+      sendJson(res, 200, {
+        ok: true,
+        batch_id: payload.batch_id,
+        device: {
+          device_id: payload.device_id,
+          display_name: payload.device_name || payload.device_id,
+        },
+        received,
+        inserted,
+        duplicates: {
+          locations: received.locations - inserted.locations,
+          notifications: received.notifications - inserted.notifications,
+        },
+      });
+      return;
+    }
+
+    sendJson(res, 404, { ok: false, error: "not_found" });
+  }
+}

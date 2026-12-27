@@ -1,7 +1,7 @@
 # Tracker Collector + Receptor
 
 Fecha: 2026-12-23
-Actualizado: 2026-12-25
+Actualizado: 2026-12-27
 Paquetes:
 - Collector: `com.marco.tracker`
 - Receptor: `com.marco.tracker.receiver` (`versionNameSuffix "-receiver"`)
@@ -14,13 +14,15 @@ Generar dos APKs desde el mismo proyecto con flavors de producto:
 
 Uso previsto: dispositivo propio. El collector mantiene una notificación FGS transparente con los intervalos activos; el sistema operativo muestra el indicador de ubicación. No hay selector de rol en tiempo de ejecución.
 
+Ambas apps pueden instalarse y convivir en el mismo dispositivo: `com.marco.tracker` (emisor, label `Tracker`) y `com.marco.tracker.receiver` (receptor, label `Tracker Receptor`) tienen distinto `applicationId`, UID y almacenamiento; no comparten `sharedUserId`, providers ni autoridades. El receptor no requiere permisos de ubicación ni de notificaciones.
+
 ## Build y variantes
 
 - `app/build.gradle.kts`: `flavorDimensions += "role"`, flavors `collector` y `receiver`; `minSdk 26`, `targetSdk 34`, `compileSdk 36`; Kotlin/Java 17.
 - Dependencia única: `org.osmdroid:osmdroid-android:6.1.20`.
 - Manifests separados por source set:
-  - `app/src/collector/AndroidManifest.xml`: permisos de ubicación/FGS/notificaciones, actividades y servicios del collector.
-  - `app/src/receiver/AndroidManifest.xml`: solo `INTERNET` y `ACCESS_NETWORK_STATE`; actividades del receptor.
+  - `app/src/collector/AndroidManifest.xml`: permisos de ubicación/FGS/notificaciones/`RECEIVE_BOOT_COMPLETED`, actividades, servicios del collector y `BootReceiver`.
+  - `app/src/receiver/AndroidManifest.xml`: solo `INTERNET` y `ACCESS_NETWORK_STATE`; actividades del receptor; sin `BootReceiver`.
   - `app/src/main/AndroidManifest.xml`: base sin permisos ni componentes.
 - Código del collector en `app/src/collector/java/com/marco/tracker/`; código del receptor en `app/src/receiver/java/com/marco/tracker/`; layouts exclusivos en el `res/layout` de cada flavor.
 - Código compartido en `app/src/main/java/com/marco/tracker/`: `Models.kt`, `MapRenderer.kt`, `LocationAdapter.kt`, `NotificationAdapter.kt`, `SyncSettings.kt`.
@@ -50,6 +52,7 @@ Estado 2026-12-25: ambos builds compilan. Verificado en manifiestos fusionados q
   - Notificación propia con canal silencioso de baja importancia `tracker_service_v1`; elimina el canal legado `tracker_fgs`; ícono vectorial propio `ic_service_gear.xml`.
   - Texto explícito: `Captura cada N min · envío cada M min` o `envío desactivado`. El indicador de privacidad y la entrada FGS del sistema no se pueden ocultar.
 - `NotificationLogService`: `NotificationListenerService`; guarda notificaciones de apps de usuario y aplica `NotificationFilter`.
+- `BootReceiver`: recibe `BOOT_COMPLETED`; si hay permiso de ubicación (`ACCESS_FINE_LOCATION` o `ACCESS_COARSE_LOCATION`), inicia `TrackerService` con `startForegroundService`. No usa `LOCKED_BOOT_COMPLETED`. Requiere `RECEIVE_BOOT_COMPLETED` y, en MIUI, Autostart habilitado.
 - `SyncScheduler`: ligado al FGS; primer envío a los ~5 s y luego cada intervalo de envío configurable (1-1440 min, default 10).
 
 ### Settings del collector
@@ -127,12 +130,16 @@ adb -s $S install -r app/build/outputs/apk/collector/debug/app-collector-debug.a
 adb -s $S install -r app/build/outputs/apk/receiver/debug/app-receiver-debug.apk
 ```
 
-En MIUI, si `adb install` falla con `INSTALL_FAILED_USER_RESTRICTED`:
+En MIUI, si `adb install` falla con `INSTALL_FAILED_USER_RESTRICTED` (también aplica al receptor):
 
 ```bash
-adb -s $S push app/build/outputs/apk/collector/debug/app-collector-debug.apk /data/local/tmp/app-collector-debug.apk
+MSYS_NO_PATHCONV=1 adb -s $S push app/build/outputs/apk/collector/debug/app-collector-debug.apk /data/local/tmp/app-collector-debug.apk
 MSYS_NO_PATHCONV=1 adb -s $S shell pm install -r -t /data/local/tmp/app-collector-debug.apk
 ```
+
+Para el receptor, repetir con `app-receiver-debug.apk` y `/data/local/tmp/app-receiver-debug.apk`.
+
+Antes de probar captura y arranque automático, la ubicación global del teléfono debe estar encendida (`cmd location set-location-enabled true`). En MIUI habilitar Autostart y batería sin restricciones para el collector.
 
 Permisos del collector:
 
@@ -166,12 +173,22 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - Manifiestos fusionados revisados: collector con permisos completos; receptor solo INTERNET/ACCESS_NETWORK_STATE y sin servicios de captura.
 - `python mock-server/test_server.py`: 5 tests OK.
 
-### Pendiente de QA en dispositivo (sin dispositivo conectado al 2026-12-25)
+### Verificado el 2026-12-27 (Xiaomi 22021211RG, HyperOS V816, Android 14)
 
-1. Instalar ambos APKs y configurar URL/token tanto en collector como en receptor.
-2. Collector: verificar permiso runtime de ubicación/notificaciones, primera captura inmediata, intervalo de captura configurable, notificación FGS transparente y sync autenticado.
-3. Receptor: lista de dispositivos, detalle, mapa remoto, historial, notificaciones, prueba de token inválido/401, estados vacíos/error y reintento.
-4. Verificar reconexión del listener de notificaciones y sync tras force-stop/reinicio; confirmar comportamiento real de Doze/MIUI para intervalos de 5/10 min y el indicador de privacidad.
+- `./gradlew.bat :app:assembleCollectorDebug :app:assembleReceiverDebug`: OK.
+- Manifiestos fusionados: collector con `RECEIVE_BOOT_COMPLETED` y `BootReceiver` (`BOOT_COMPLETED`); receiver solo `INTERNET`/`ACCESS_NETWORK_STATE`, sin `BootReceiver` ni servicios de captura.
+- Instalación: collector actualizado con `adb install -r`; el receptor falló primero con `INSTALL_FAILED_USER_RESTRICTED` y se instaló con push + `pm install -r -t`.
+- Coexistencia: `pm list packages` muestra `com.marco.tracker` y `com.marco.tracker.receiver`; collector conservó permisos runtime; `query-receivers ... BOOT_COMPLETED com.marco.tracker` devuelve `com.marco.tracker/.BootReceiver`.
+- La ubicación global estaba apagada (`location_mode=0`); se activó con `cmd location set-location-enabled true` (modo 3). El collector arrancó con canal `tracker_service_v1` y capturó una ubicación a las 11:50:26 (primer registro nuevo desde el 23/12).
+- El launcher MIUI registró `Launcher.AllAppsList updatePackage` para ambos paquetes tras la instalación; falta confirmación visual en el drawer.
+- Se ejecutó reinicio real a las 11:50:56. El ADB inalámbrico no reconectó automáticamente; la verificación del arranque automático tras boot queda pendiente de reconectar ADB.
+
+### Pendiente de QA en dispositivo
+
+1. Reconectar ADB tras el reinicio y verificar `BootReceiver` real: log `Servicio iniciado tras reinicio`, proceso/FGS antes de abrir la app y nueva captura. Si MIUI lo bloquea, habilitar Autostart y batería sin restricciones.
+2. Collector: sync autenticado contra backend, intervalo de captura configurable, reconexión del listener de notificaciones y comportamiento real de Doze/MIUI a 5/10 min.
+3. Receptor: abrir, configurar URL/token, probar conexión, lista de dispositivos, detalle, mapa remoto, historial, notificaciones, token inválido/401, estados vacíos/error y reintento.
+4. Drawer: confirmar visualmente `Tracker` y `Tracker Receptor`; si no aparecen, refrescar caché/estado de MIUI Home y revisar `Seguridad → Ocultar apps`.
 5. Confirmar bug de notificaciones de WhatsApp con `flags=0x200` (`FLAG_GROUP_SUMMARY`) y eliminar el `Log.d` temporal de `NotificationLogService` cuando se valide.
 
 ## Límites conocidos
@@ -181,5 +198,7 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - En release, HTTP cleartext no está habilitado; para producción usar HTTPS o configurar red explícitamente.
 - SQLite local y token se guardan sin cifrar en prefs privadas de la app.
 - La captura programada puede verse afectada por Doze/MIUI; requiere whitelist y Autostart para el collector.
+- El arranque automático tras reinicio requiere que la app haya sido abierta al menos una vez, `RECEIVE_BOOT_COMPLETED`, permiso de ubicación vigente y, en MIUI, Autostart habilitado; un force-stop del usuario impide recibir `BOOT_COMPLETED` hasta abrir la app.
+- Con la ubicación global del teléfono apagada, el FGS puede estar corriendo pero no guarda puntos nuevos.
 - El listener de notificaciones solo captura desde que está habilitado/conectado.
 - El mapa usa tiles OSM online; sin red no hay fondo de mapa (los puntos igual se dibujan).
