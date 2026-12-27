@@ -1,15 +1,146 @@
 import { createClient } from "@supabase/supabase-js";
 
-export function createDb(env = process.env) {
-  const rawUrl = String(env.SUPABASE_URL ?? "").trim();
-  const url = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/+$/, "");
-  const key = String(env.SUPABASE_SERVICE_ROLE_KEY ?? "")
+function cleanValue(value) {
+  return String(value ?? "")
     .trim()
     .replace(/^["']|["']$/g, "");
-  if (!url || !key) {
-    throw new Error("Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY");
+}
+
+function inspectKey(key) {
+  if (!key) return { kind: "missing", role: null, ref: null };
+  if (key.startsWith("sb_secret_")) {
+    return { kind: "sb_secret", role: "service_role", ref: null };
   }
-  const client = createClient(url, key, {
+  if (key.startsWith("sb_publishable_")) {
+    return { kind: "sb_publishable", role: "anon", ref: null };
+  }
+  if (key.startsWith("eyJ")) {
+    try {
+      const part = key.split(".")[1] ?? "";
+      const payload = JSON.parse(
+        Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")
+      );
+      return {
+        kind: `jwt:${payload.role ?? "unknown"}`,
+        role: payload.role ?? null,
+        ref: payload.ref ?? null,
+      };
+    } catch {
+      return { kind: "jwt:unreadable", role: null, ref: null };
+    }
+  }
+  return { kind: "other", role: null, ref: null };
+}
+
+function resolveConfig(env) {
+  const url = cleanValue(env.SUPABASE_URL)
+    .replace(/\/rest\/v1\/?$/, "")
+    .replace(/\/+$/, "");
+
+  const candidates = [
+    ["SUPABASE_SERVICE_ROLE_KEY", env.SUPABASE_SERVICE_ROLE_KEY],
+    ["SUPABASE_SECRET_KEY", env.SUPABASE_SECRET_KEY],
+    ["SUPABASE_SERVICE_KEY", env.SUPABASE_SERVICE_KEY],
+  ];
+  const configuredVars = candidates
+    .filter(([, value]) => cleanValue(value) !== "")
+    .map(([name]) => name);
+  const chosen = candidates.find(([, value]) => cleanValue(value) !== "");
+  const keySource = chosen ? chosen[0] : null;
+  const key = chosen ? cleanValue(chosen[1]) : "";
+
+  let urlInfo = { valid: false, host: null, projectRef: null };
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      const projectRef = parsed.host.endsWith(".supabase.co")
+        ? parsed.host.slice(0, -".supabase.co".length)
+        : null;
+      urlInfo = { valid: true, host: parsed.host, projectRef };
+    } catch {}
+  }
+
+  const keyInfo = inspectKey(key);
+  const issues = [];
+  if (!url) {
+    issues.push("falta SUPABASE_URL");
+  } else if (!urlInfo.valid) {
+    issues.push("SUPABASE_URL no es una URL valida");
+  } else if (!url.startsWith("https://")) {
+    issues.push("SUPABASE_URL no usa https");
+  } else if (!urlInfo.projectRef) {
+    issues.push("SUPABASE_URL no apunta a un host *.supabase.co");
+  }
+  if (!key) {
+    issues.push("falta la key: defini SUPABASE_SERVICE_ROLE_KEY (o SUPABASE_SECRET_KEY)");
+  } else if (keyInfo.kind === "sb_publishable" || keyInfo.kind === "jwt:anon") {
+    issues.push("la key es publica/anon: necesitas la secret/service_role");
+  } else if (keyInfo.kind === "jwt:unreadable") {
+    issues.push("la key parece un JWT pero no se puede leer (incompleta o corrupta)");
+  } else if (keyInfo.kind === "other") {
+    issues.push("la key no tiene formato de Supabase (esperado sb_secret_... o eyJ...)");
+  }
+  if (
+    urlInfo.projectRef &&
+    keyInfo.ref &&
+    urlInfo.projectRef !== keyInfo.ref
+  ) {
+    issues.push(
+      `la key es de otro proyecto (ref ${keyInfo.ref}) que la URL (ref ${urlInfo.projectRef})`
+    );
+  }
+  if (keySource && keySource !== "SUPABASE_SERVICE_ROLE_KEY") {
+    issues.push(`usando ${keySource} como key de Supabase`);
+  }
+
+  return {
+    url,
+    key,
+    keySource,
+    keyInfo,
+    urlInfo,
+    configuredVars,
+    issues,
+  };
+}
+
+function dbError(operation, error) {
+  const wrapped = new Error(`${operation}: ${error?.message ?? error}`);
+  wrapped.operation = operation;
+  wrapped.code = error?.code;
+  wrapped.details = error?.details;
+  wrapped.hint = error?.hint;
+  wrapped.cause = error;
+  return wrapped;
+}
+
+export function createDb(env = process.env) {
+  const config = resolveConfig(env);
+  console.log(
+    "supabase config:",
+    JSON.stringify({
+      url: config.url || "(vacia)",
+      urlHost: config.urlInfo.host,
+      projectRef: config.urlInfo.projectRef,
+      configuredVars: config.configuredVars,
+      keySource: config.keySource,
+      keyKind: config.keyInfo.kind,
+      keyRole: config.keyInfo.role,
+      keyProjectRef: config.keyInfo.ref,
+      keyLength: config.key.length,
+      issues: config.issues,
+    })
+  );
+  if (!config.url || !config.key) {
+    throw new Error(
+      `Config de Supabase incompleta: ${config.issues.join("; ") || "faltan variables"}`
+    );
+  }
+  for (const issue of config.issues) {
+    console.warn("supabase config warning:", issue);
+  }
+
+  const client = createClient(config.url, config.key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
@@ -23,7 +154,7 @@ export function createDb(env = process.env) {
       },
       { onConflict: "device_id", ignoreDuplicates: true }
     );
-    if (createError) throw createError;
+    if (createError) throw dbError("devices.upsert", createError);
 
     const update = { last_seen_at: receivedAt };
     if (deviceName) update.display_name = deviceName;
@@ -31,7 +162,7 @@ export function createDb(env = process.env) {
       .from("devices")
       .update(update)
       .eq("device_id", deviceId);
-    if (updateError) throw updateError;
+    if (updateError) throw dbError("devices.update", updateError);
   }
 
   async function insertRows(table, rows) {
@@ -40,7 +171,7 @@ export function createDb(env = process.env) {
       .from(table)
       .upsert(rows, { onConflict: "device_id,id", ignoreDuplicates: true })
       .select("id");
-    if (error) throw error;
+    if (error) throw dbError(`${table}.upsert`, error);
     return Array.isArray(data) ? data.length : 0;
   }
 
@@ -54,32 +185,50 @@ export function createDb(env = process.env) {
 
     async listDevices() {
       const { data, error } = await client
-        .from("device_overview")
-        .select("*")
+        .from("devices")
+        .select("device_id, display_name, created_at, last_seen_at")
         .order("last_seen_at", { ascending: false })
         .order("device_id", { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map((row) => ({
-        device_id: row.device_id,
-        display_name: row.display_name || row.device_id,
-        created_at: row.created_at,
-        last_seen_at: row.last_seen_at,
-        locations: Number(row.locations ?? 0),
-        notifications: Number(row.notifications ?? 0),
-        latest_location:
-          row.ll_id === null || row.ll_id === undefined
-            ? null
-            : {
-                id: row.ll_id,
-                ts: row.ll_ts,
-                lat: row.ll_lat,
-                lon: row.ll_lon,
-                accuracy: row.ll_accuracy,
-                altitude: row.ll_altitude,
-                speed: row.ll_speed,
-                provider: row.ll_provider,
-              },
-      }));
+      if (error) throw dbError("devices.select", error);
+
+      const devices = [];
+      for (const device of data ?? []) {
+        const deviceId = device.device_id;
+        const [locationsCount, notificationsCount, latest] = await Promise.all([
+          client
+            .from("locations")
+            .select("id", { count: "exact", head: true })
+            .eq("device_id", deviceId),
+          client
+            .from("notifications")
+            .select("id", { count: "exact", head: true })
+            .eq("device_id", deviceId),
+          client
+            .from("locations")
+            .select("id, ts, lat, lon, accuracy, altitude, speed, provider")
+            .eq("device_id", deviceId)
+            .order("ts", { ascending: false, nullsFirst: false })
+            .order("id", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        if (locationsCount.error) throw dbError("locations.count", locationsCount.error);
+        if (notificationsCount.error) {
+          throw dbError("notifications.count", notificationsCount.error);
+        }
+        if (latest.error) throw dbError("locations.latest", latest.error);
+
+        devices.push({
+          device_id: deviceId,
+          display_name: device.display_name || deviceId,
+          created_at: device.created_at,
+          last_seen_at: device.last_seen_at,
+          locations: locationsCount.count ?? 0,
+          notifications: notificationsCount.count ?? 0,
+          latest_location: latest.data ?? null,
+        });
+      }
+      return devices;
     },
 
     async deviceExists(deviceId) {
@@ -88,7 +237,7 @@ export function createDb(env = process.env) {
         .select("device_id")
         .eq("device_id", deviceId)
         .maybeSingle();
-      if (error) throw error;
+      if (error) throw dbError("devices.select", error);
       return data !== null && data !== undefined;
     },
 
@@ -100,7 +249,7 @@ export function createDb(env = process.env) {
         .order("ts", { ascending: false, nullsFirst: false })
         .order("id", { ascending: false })
         .limit(limit);
-      if (error) throw error;
+      if (error) throw dbError("locations.select", error);
       return (data ?? []).reverse();
     },
 
@@ -114,7 +263,7 @@ export function createDb(env = process.env) {
         .order("post_time", { ascending: false, nullsFirst: false })
         .order("id", { ascending: false })
         .limit(limit);
-      if (error) throw error;
+      if (error) throw dbError("notifications.select", error);
       return (data ?? []).map((row) => ({
         id: row.id,
         key: row.key,

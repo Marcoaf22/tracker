@@ -41,10 +41,11 @@ Variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_KEY`.
 - `GET /api/devices/{id}/notifications?limit=N` (default 2000)
 - `GET /api/health` (público)
 
-Se quitó `/stats` (ninguna app lo usa) y la tabla `batches`. Quedan `devices`, `locations`, `notifications` y la vista `device_overview` (contadores + último punto en una consulta).
+Se quitó `/stats` (ninguna app lo usa) y la tabla `batches`. Quedan `devices`, `locations`, `notifications`. `GET /api/devices` consulta las tablas base (contadores + último punto por device); no usa vistas.
 
 ## Implementación
 
+- Se agregaron logs de diagnóstico: `request`, `auth rejected`, `supabase config` (host, tipo/rol/largo de key, issues) y `handler error` (operación, code, details, hint).
 - Upsert de device con `ignoreDuplicates` para no pisar `created_at`; update de `last_seen_at` y `display_name`.
 - Inserción en bloque con `upsert(..., { ignoreDuplicates: true }).select('id')`; insertados = filas devueltas, duplicados = recibidos - insertados.
 - Sin transacción entre llamadas REST; los reintentos son idempotentes por PK compuesta.

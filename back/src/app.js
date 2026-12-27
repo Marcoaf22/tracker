@@ -135,15 +135,30 @@ function parseLimit(raw, fallback) {
   return value;
 }
 
-function isAuthorized(headers, expected) {
-  if (!expected) return false;
-  const header = headers?.authorization ?? headers?.Authorization ?? "";
+function checkAuth(headers, expected) {
+  if (!expected) return { ok: false, reason: "api_key_env_missing" };
+  const header = headers?.authorization ?? headers?.Authorization;
+  if (header === undefined || header === null || String(header).trim() === "") {
+    return { ok: false, reason: "authorization_header_missing" };
+  }
   const value = String(header).trim();
-  if (!value.startsWith("Bearer ")) return false;
+  if (!value.startsWith("Bearer ")) {
+    return { ok: false, reason: "not_bearer_scheme" };
+  }
   const provided = value.slice("Bearer ".length).trim();
   const a = createHash("sha256").update(provided, "utf8").digest();
   const b = createHash("sha256").update(expected, "utf8").digest();
-  return timingSafeEqual(a, b);
+  return timingSafeEqual(a, b)
+    ? { ok: true, reason: null }
+    : { ok: false, reason: "key_mismatch" };
+}
+
+function safePath(rawUrl) {
+  try {
+    return new URL(rawUrl || "/", "http://localhost").pathname;
+  } catch {
+    return "(unparseable)";
+  }
 }
 
 function decodeSegment(segment) {
@@ -245,7 +260,21 @@ export function createApp({ db, token, now = () => Date.now() }) {
         sendJson(res, status, { ok: false, error: error.message });
         return;
       }
-      console.error("handler error:", error?.stack ?? error);
+      console.error(
+        "handler error:",
+        JSON.stringify({
+          method: req.method ?? null,
+          path: safePath(req.url),
+          operation: error?.operation ?? null,
+          message: error?.message ?? String(error),
+          code: error?.code ?? null,
+          details: error?.details ?? null,
+          hint: error?.hint ?? null,
+        })
+      );
+      if (!error?.operation) {
+        console.error(error?.stack ?? error);
+      }
       sendJson(res, 500, { ok: false, error: "internal_error" });
     }
   };
@@ -254,13 +283,16 @@ export function createApp({ db, token, now = () => Date.now() }) {
     const method = String(req.method || "GET").toUpperCase();
     const url = new URL(req.url || "/", "http://localhost");
     const path = url.pathname;
+    console.log("request:", JSON.stringify({ method, path }));
 
     if (method === "GET" && (path === "/health" || path === "/api/health")) {
       sendJson(res, 200, { ok: true, service: "tracker-back", time: now() });
       return;
     }
 
-    if (!isAuthorized(req.headers, expectedToken)) {
+    const auth = checkAuth(req.headers, expectedToken);
+    if (!auth.ok) {
+      console.log("auth rejected:", JSON.stringify({ reason: auth.reason }));
       sendJson(res, 401, { ok: false, error: "unauthorized" });
       return;
     }

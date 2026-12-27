@@ -15,7 +15,7 @@ Auth: `Authorization: Bearer <API_KEY>` en todas las rutas salvo `/api/health`.
 ## 1. Supabase
 
 1. Crear un proyecto en Supabase.
-2. SQL Editor → pegar y ejecutar `sql/schema.sql` (crea tablas, vista y activa RLS sin acceso público).
+2. SQL Editor → pegar y ejecutar `sql/schema.sql` (crea `devices`, `locations`, `notifications`, activa RLS sin acceso público y recarga el schema cache de PostgREST).
 3. Copiar `SUPABASE_URL` (Project Settings → API) y `SUPABASE_SERVICE_ROLE_KEY` (o la secret key `sb_secret_...`).
 
 ## 2. Key de la API
