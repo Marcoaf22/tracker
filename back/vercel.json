@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/devices/:id/locations",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=locations"
+    },
+    {
+      "source": "/api/devices/:id/notifications",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=notifications"
+    }
+  ]
+}

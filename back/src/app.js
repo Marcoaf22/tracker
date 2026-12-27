@@ -298,21 +298,28 @@ export function createApp({ db, token, now = () => Date.now() }) {
     }
 
     if (method === "GET") {
-      if (path === "/api/devices") {
+      const rewrittenId = url.searchParams.get("__device_id");
+      const rewrittenResource = url.searchParams.get("__resource");
+      const hasRewriteTarget =
+        Boolean(rewrittenId) &&
+        (rewrittenResource === "locations" || rewrittenResource === "notifications");
+
+      if (!hasRewriteTarget && path === "/api/devices") {
         const devices = await db.listDevices();
         sendJson(res, 200, { ok: true, devices });
         return;
       }
 
       const parts = path.split("/").filter(Boolean).map(decodeSegment);
-      if (
+      const isPathTarget =
         parts.length === 4 &&
         parts[0] === "api" &&
         parts[1] === "devices" &&
-        (parts[3] === "locations" || parts[3] === "notifications")
-      ) {
-        const deviceId = parts[2];
-        const isLocations = parts[3] === "locations";
+        (parts[3] === "locations" || parts[3] === "notifications");
+
+      if (hasRewriteTarget || isPathTarget) {
+        const deviceId = hasRewriteTarget ? decodeSegment(rewrittenId) : parts[2];
+        const isLocations = (hasRewriteTarget ? rewrittenResource : parts[3]) === "locations";
         const limit = parseLimit(
           url.searchParams.get("limit"),
           isLocations ? DEFAULT_LOCATION_LIMIT : DEFAULT_NOTIFICATION_LIMIT
