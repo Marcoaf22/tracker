@@ -388,8 +388,8 @@ class DbHelper private constructor(context: Context) :
         try {
             ids.forEach { id ->
                 db.execSQL(
-                    "UPDATE notification_logs SET synced_at = ? WHERE id = ? AND synced_at IS NULL",
-                    arrayOf<Any>(syncedAt, id)
+                    "DELETE FROM notification_logs WHERE id = ?",
+                    arrayOf<Any>(id)
                 )
             }
             db.setTransactionSuccessful()

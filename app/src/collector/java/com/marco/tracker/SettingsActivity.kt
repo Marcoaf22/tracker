@@ -41,7 +41,6 @@ class SettingsActivity : Activity() {
     private lateinit var settingsSyncStatus: TextView
     private lateinit var saveButton: TextView
     private lateinit var testButton: TextView
-    private lateinit var resendButton: TextView
 
     private var testing = false
     private val timeFormat = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
@@ -76,7 +75,6 @@ class SettingsActivity : Activity() {
         settingsSyncStatus = findViewById(R.id.settingsSyncStatus)
         saveButton = findViewById(R.id.settingsSaveButton)
         testButton = findViewById(R.id.settingsTestButton)
-        resendButton = findViewById(R.id.settingsResendButton)
 
         captureIntervalHelp.text = getString(
             R.string.settings_capture_interval_help,
@@ -97,7 +95,6 @@ class SettingsActivity : Activity() {
         loadFields()
         saveButton.setOnClickListener { save() }
         testButton.setOnClickListener { testConnection() }
-        resendButton.setOnClickListener { confirmResend() }
     }
 
     override fun onRequestPermissionsResult(

@@ -93,7 +93,6 @@ int id radioCameraBoth 0x0
 int id radioCameraFront 0x0
 int id radioPhotoCamera 0x0
 int id settingsButton 0x0
-int id settingsResendButton 0x0
 int id settingsSaveButton 0x0
 int id settingsSyncStatus 0x0
 int id settingsTestButton 0x0

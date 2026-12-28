@@ -95,7 +95,6 @@ id radioCameraBoth
 id radioCameraFront
 id radioPhotoCamera
 id settingsButton
-id settingsResendButton
 id settingsSaveButton
 id settingsSyncStatus
 id settingsTestButton
