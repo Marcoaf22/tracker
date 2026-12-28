@@ -1,7 +1,8 @@
 # Captura periódica de fotos (cada 5 min)
 
 Fecha: 2026-12-27
-Estado: implementado (pendiente ejecutar `schema.sql` en Supabase y redeploy en Vercel)
+Actualizado: 2026-12-28
+Estado: implementado y desplegado (schema aplicado, backend en Vercel, verificado en dispositivo)
 
 ## Objetivo
 
@@ -52,14 +53,17 @@ Permitir que el collector saque una foto en baja calidad cada **5 min**, la guar
   - `photosEnabled: Boolean = false`
   - `photoIntervalMinutes: Int = 5` (rango `1..1440`)
   - `photoCamera: String = "both"` (`"both"` / `"back"` / `"front"`)
-- `DbHelper.kt` (`DB_VERSION = 3 → 4`):
-  - Tabla `photo_logs` (`id`, `ts`, `camera`, `file_path`, `width`, `height`, `size_bytes`, `synced_at`) + índice en `synced_at`.
+- `DbHelper.kt` (`DB_VERSION = 5` actual):
+  - Tabla `photo_logs` (`id`, `ts`, `camera`, `file_path`, `width`, `height`, `size_bytes`, `luma`, `synced_at`) + índice en `synced_at`.
 - `PhotoCapturer.kt`:
   - `Camera2` + `SurfaceTexture(0)` offscreen + `ImageReader(JPEG)`, warm-up AE ~600 ms, downscale a máx `640px` y JPEG `50%`, archivo en `filesDir/photos/{ts}.jpg`, cierre garantizado.
 - `PhotoCaptureService.kt`:
-  - FGS tipo `camera` que toma foto trasera y luego frontal (secuencial para evitar errores de cámara concurrente en HyperOS) cada `photoIntervalMinutes` (default 5 min) y dispara sync.
+  - FGS tipo `camera` que toma foto trasera y luego frontal (secuencial para evitar errores de cámara concurrente en HyperOS) cada `photoIntervalMinutes` (default 5 min).
+  - `lastStartError` guarda el fallo de arranque; al volver a la app (`MainActivity` `onResume`/`onNewIntent`) se reconcilia el servicio si `photos_enabled` está activo.
 - `SyncManager.kt`:
-  - Sube fotos pendientes 1 a 1 con `POST /api/photos`, marca `synced_at` y mantiene copia local en baja calidad para verlas en `PhotosActivity`.
+  - Sube fotos pendientes 1 a 1 con `POST /api/photos`, marca `synced_at` y elimina el archivo local (`file.delete()`); quedan los metadatos de `photo_logs` para el historial (la UI muestra "eliminada local").
+  - Las fotos oscuras se marcan con `isDark`/`luma` en local; no se excluyen del envío ni del backend.
+  - El scheduler de sync usa alarma (`AlarmManager.setAndAllowWhileIdle` + `SyncAlarmReceiver`) con fallback de reconciliación al abrir la app, porque un `ScheduledExecutorService` in-process se congela en Doze.
 - `MainActivity.kt` + `PhotosActivity.kt`:
   - Solicita `CAMERA` si `photosEnabled = true`, arranca `PhotoCaptureService` en foreground y muestra tarjeta **Fotos** para ver capturas locales (miniatura, pantalla completa, estado subida/pendiente).
 

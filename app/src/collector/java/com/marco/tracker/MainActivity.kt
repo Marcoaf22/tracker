@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var syncPending: TextView
     private lateinit var syncNowButton: TextView
     private var syncInProgress = false
+    private var cameraPermissionRequested = false
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val syncTimeFormat = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
@@ -85,29 +86,80 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CAMERA) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                reconcilePhotoService()
+            } else {
+                Toast.makeText(this, R.string.permission_camera_required, Toast.LENGTH_LONG).show()
+            }
+            refreshUi()
+            updateCountdowns()
+            return
+        }
         if (requestCode != REQUEST_PERMISSIONS) return
         if (hasLocationPermission()) {
             startTrackerService()
         } else {
             Toast.makeText(this, R.string.permission_location_required, Toast.LENGTH_LONG).show()
         }
-        PhotoCaptureService.syncState(this)
+        reconcilePhotoService()
         refreshUi()
     }
 
     override fun onResume() {
         super.onResume()
+        reconcilePhotoService()
         refreshUi()
         updateCountdowns()
-        handler.postDelayed({ refreshUi() }, 700)
+        handler.postDelayed({
+            refreshUi()
+            updateCountdowns()
+        }, 700)
         handler.postDelayed(countdownRunnable, 1000L)
+    }
+
+    private fun reconcilePhotoService() {
+        val settings = SyncSettingsStore.load(this)
+        if (!settings.photosEnabled) return
+        if (!PhotoCaptureService.hasCameraPermission(this)) {
+            if (!cameraPermissionRequested) {
+                cameraPermissionRequested = true
+                requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            }
+            return
+        }
+        if (!PhotoCaptureService.isRunning) {
+            if (!PhotoCaptureService.syncState(this)) {
+                Log.w(TAG, "No se pudo iniciar PhotoCaptureService al abrir la app")
+            }
+        }
     }
 
     private fun updateCountdowns() {
         val now = System.currentTimeMillis()
         bindCountdown(locationsCountdown, TrackerService.isRunning, TrackerService.nextCaptureAtMs, now)
-        bindCountdown(photosCountdown, PhotoCaptureService.isRunning, PhotoCaptureService.nextCaptureAtMs, now)
+        bindPhotoState(now)
         bindCountdown(syncCountdown, TrackerService.isRunning && SyncScheduler.nextSyncAtMs > 0L, SyncScheduler.nextSyncAtMs, now)
+    }
+
+    private fun bindPhotoState(nowMs: Long) {
+        val settings = SyncSettingsStore.load(this)
+        if (PhotoCaptureService.isRunning && PhotoCaptureService.nextCaptureAtMs > 0L) {
+            bindCountdown(photosCountdown, true, PhotoCaptureService.nextCaptureAtMs, nowMs)
+            return
+        }
+        val label = when {
+            !settings.photosEnabled -> null
+            !PhotoCaptureService.hasCameraPermission(this) ->
+                getString(R.string.photo_state_permission)
+            else -> getString(R.string.photo_state_pending)
+        }
+        if (label == null) {
+            photosCountdown.visibility = View.GONE
+        } else {
+            photosCountdown.text = label
+            photosCountdown.visibility = View.VISIBLE
+        }
     }
 
     private fun bindCountdown(view: TextView, running: Boolean, targetMs: Long, nowMs: Long) {
@@ -135,6 +187,8 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        reconcilePhotoService()
+        updateCountdowns()
         exportAsync()
     }
 
@@ -153,6 +207,7 @@ class MainActivity : Activity() {
         val settings = SyncSettingsStore.load(this)
         if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
             needed.add(Manifest.permission.CAMERA)
+            cameraPermissionRequested = true
         }
         if (needed.isEmpty()) {
             startTrackerService()
@@ -336,5 +391,6 @@ class MainActivity : Activity() {
     companion object {
         const val TAG = "MainActivity"
         private const val REQUEST_PERMISSIONS = 1001
+        private const val REQUEST_CAMERA = 1002
     }
 }

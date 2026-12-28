@@ -1,2 +1,0 @@
-#- File Locator -
-listingFile=../../../../outputs/apk/receiver/debug/output-metadata.json

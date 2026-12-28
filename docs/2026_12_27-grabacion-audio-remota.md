@@ -1,7 +1,7 @@
 # Grabación de audio remota bajo demanda
 
 Fecha: 2026-12-27
-Estado: plan
+Estado: plan (no implementado)
 
 ## Objetivo
 

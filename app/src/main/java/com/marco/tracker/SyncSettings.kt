@@ -46,6 +46,7 @@ object SyncSettingsStore {
     private const val KEY_LAST_NOTIFICATIONS = "last_notifications"
     private const val KEY_SENT_DEVICE_NAME = "sent_device_name"
     private const val KEY_APPLIED_CONFIG_AT = "applied_config_at"
+    private const val KEY_SYNC_FAILURES = "consecutive_sync_failures"
 
     const val DEFAULT_URL = "https://tracker-back.vercel.app"
     const val DEFAULT_TOKEN = "0f7ab87b5a4cd1cc348b84945e577e45d8c254ec14cad5b1"
@@ -223,5 +224,21 @@ object SyncSettingsStore {
             .putLong(KEY_LAST_ATTEMPT, at)
             .putString(KEY_LAST_ERROR, message.take(200))
             .apply()
+    }
+
+    fun syncFailures(context: Context): Int =
+        statePrefs(context).getInt(KEY_SYNC_FAILURES, 0)
+
+    fun recordSyncFailure(context: Context): Int {
+        val next = syncFailures(context) + 1
+        statePrefs(context).edit().putInt(KEY_SYNC_FAILURES, next).apply()
+        return next
+    }
+
+    fun resetSyncFailures(context: Context) {
+        val p = statePrefs(context)
+        if (p.getInt(KEY_SYNC_FAILURES, 0) != 0) {
+            p.edit().putInt(KEY_SYNC_FAILURES, 0).apply()
+        }
     }
 }

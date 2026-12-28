@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+export/
+__pycache__/
+*.pyc
+mock-server/*.log
+mock-server/*.err
+mock-server/*.pid
+mock-server/*.db
+ui_*.png
+before_ui.png

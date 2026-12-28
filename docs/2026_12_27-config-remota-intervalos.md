@@ -1,7 +1,8 @@
 # Configuración remota de intervalos + intervalo de ubicación desde 1 min
 
 Fecha: 2026-12-27
-Estado: plan
+Actualizado: 2026-12-28
+Estado: implementado (collector, backend y receptor); pendiente heartbeat para recibir config sin datos pendientes
 
 ## Objetivo
 
@@ -31,7 +32,7 @@ Estado: plan
 ### 3. Backend (`back/`)
 - `back/src/db.js`:
   - `getDeviceConfig(deviceId)` / `updateDeviceConfig(deviceId, patch)` con validación de rangos (`1..1440`) y valores permitidos de cámara.
-  - Incluir `config` y `config_updated_at` en `listDevices`.
+  - *(No implementado)* `listDevices` no incluye `config`; el receptor la pide con `GET /api/devices/:id/config`.
 - `back/src/app.js` + `back/vercel.json`:
   - `GET /api/devices/:id/config` — devuelve la config remota vigente del dispositivo.
   - `PUT /api/devices/:id/config` (o `PATCH`) — actualiza la config desde el receptor.
@@ -40,13 +41,15 @@ Estado: plan
 
 ### 4. Collector (`app/src/collector/`)
 - `SyncManager.kt`:
-  - Al terminar un sync exitoso, leer `config` (de la respuesta de `POST /api/ingest` o con `GET /api/devices/:id/config`).
-  - Comparar `config_updated_at` contra el último aplicado (`applied_config_at` en `SharedPreferences`).
+  - `applyRemoteConfig` lee `config` de la respuesta de `POST /api/ingest` (no hace `GET` extra).
+  - Compara `config_updated_at` contra el último aplicado (`applied_config_at` en `SharedPreferences`).
   - Si hay cambios:
-    - Guardar nuevos valores en `SyncSettingsStore`.
-    - Llamar `TrackerService.requestRefresh(app)` (reprograma ubicación).
-    - Llamar `SyncScheduler.reschedule(app)` (reprograma envío).
-    - Llamar `PhotoCaptureService.syncState(app, refresh = true)` (reprograma/prende/apaga fotos; si falta permiso `CAMERA`, solo guardar y no crashear).
+    - Guarda nuevos valores en `SyncSettingsStore`.
+    - Llama `TrackerService.requestRefresh(app)` (reprograma ubicación).
+    - Llama `SyncScheduler.reschedule(app)` (reprograma envío).
+    - Llama `PhotoCaptureService.syncState(app, refresh = true)` (reprograma/prende/apaga fotos).
+  - Si el sync no tiene ubicaciones/notificaciones pendientes y el dispositivo ya está registrado, no hace `POST /api/ingest`: la config remota solo se recibe cuando hay algo para enviar (no hay heartbeat).
+  - Si `PhotoCaptureService` no puede iniciar en background (Android 14), queda `lastStartError` y la app lo reconcilia al abrir (`MainActivity` `onResume`/`onNewIntent`).
 
 ### 5. Receptor (`app/src/receiver/`)
 - `RemoteApi.kt`:
@@ -61,7 +64,8 @@ Estado: plan
 ## Riesgos / límites
 
 - **Latencia de aplicación:** el cambio no es instantáneo; se aplica en el próximo sync del collector (si el intervalo de envío está en 60 min, puede tardar hasta 60 min en enterarse).
-- **Android 14 + cámara:** si el receptor activa `photos_enabled = true` cuando el collector está en background y `PhotoCaptureService` no está corriendo, el SO puede bloquear el arranque del FGS `camera` hasta que se abra la app.
+- **Android 14 + cámara:** el SO puede bloquear el arranque del FGS `camera` desde background si la app no tiene allowlist temporal; el collector registra el fallo y reintenta al abrir la app. Los syncs disparados por `SyncAlarmReceiver` suelen recibir allowlist temporal y logran iniciar el servicio.
+- **Doze:** el envío programado usa `AlarmManager.setAndAllowWhileIdle`; en Doze profundo Android aplica cuota y puede diferir la alarma (además del límite de red de Doze). Con `sync_interval_minutes` muy bajo, no esperar cadencia exacta en Doze sin whitelist de batería.
 - **Batería:** ubicación cada `1 min` consume mucha más batería que `5 min`.
 
 ## Orden de implementación

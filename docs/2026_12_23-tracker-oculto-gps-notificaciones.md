@@ -1,7 +1,7 @@
 # Tracker Collector + Receptor
 
 Fecha: 2026-12-23
-Actualizado: 2026-12-27
+Actualizado: 2026-12-28
 Paquetes:
 - Collector: `com.marco.tracker`
 - Receptor: `com.marco.tracker.receiver` (`versionNameSuffix "-receiver"`)
@@ -21,7 +21,7 @@ Ambas apps pueden instalarse y convivir en el mismo dispositivo: `com.marco.trac
 - `app/build.gradle.kts`: `flavorDimensions += "role"`, flavors `collector` y `receiver`; `minSdk 26`, `targetSdk 34`, `compileSdk 36`; Kotlin/Java 17.
 - Dependencia única: `org.osmdroid:osmdroid-android:6.1.20`.
 - Manifests separados por source set:
-  - `app/src/collector/AndroidManifest.xml`: permisos de ubicación/FGS/notificaciones/`RECEIVE_BOOT_COMPLETED`, actividades, servicios del collector y `BootReceiver`.
+  - `app/src/collector/AndroidManifest.xml`: permisos de ubicación/FGS/notificaciones/`RECEIVE_BOOT_COMPLETED`/`WAKE_LOCK`, actividades, servicios del collector, `BootReceiver` y `SyncAlarmReceiver` (no exportado).
   - `app/src/receiver/AndroidManifest.xml`: solo `INTERNET` y `ACCESS_NETWORK_STATE`; actividades del receptor; sin `BootReceiver`.
   - `app/src/main/AndroidManifest.xml`: base sin permisos ni componentes.
 - Código del collector en `app/src/collector/java/com/marco/tracker/`; código del receptor en `app/src/receiver/java/com/marco/tracker/`; layouts exclusivos en el `res/layout` de cada flavor.
@@ -45,15 +45,16 @@ Estado 2026-12-25: ambos builds compilan. Verificado en manifiestos fusionados q
 
 ### Captura y servicio
 
-- `MainActivity`: pide permisos de ubicación (y `POST_NOTIFICATIONS` en API 33+) y arranca `TrackerService`; muestra estado del servicio, contadores locales, estado de envío, pendientes, exportación CSV y accesos a historial/notificaciones/settings.
+- `MainActivity`: pide permisos de ubicación (`POST_NOTIFICATIONS` en API 33+ y `CAMERA` si fotos activas) y arranca `TrackerService`; en `onResume`/`onNewIntent` reconcilia `PhotoCaptureService` si quedó pendiente o faltaba permiso. Muestra estado del servicio, contadores locales, estado de envío, pendientes, píldora de estado de fotos (`Falta cámara`/`Pendiente`/countdown), exportación CSV y accesos a historial/notificaciones/fotos/settings.
 - `TrackerService`: `ForegroundService` con `foregroundServiceType="location"`.
-  - Captura cada intervalo configurable de 5 a 1440 min (default 5), con primera captura inmediata.
+  - Captura cada intervalo configurable de 1 a 1440 min (default 5), con primera captura inmediata.
   - Captura one-shot: API 30+ usa `getCurrentLocation` con `CancellationSignal` y timeout de 30 s; API 26-29 usa `requestSingleUpdate`. Sin alarmas exactas.
-  - Notificación propia con canal silencioso de baja importancia `tracker_service_v1`; elimina el canal legado `tracker_fgs`; ícono vectorial propio `ic_service_gear.xml`.
-  - Texto explícito: `Captura cada N min · envío cada M min` o `envío desactivado`. El indicador de privacidad y la entrada FGS del sistema no se pueden ocultar.
+  - Notificación propia con canal silencioso de baja importancia `tracker_service_v2`; elimina los canales legados `tracker_service_v1` y `tracker_fgs`; ícono vectorial propio `ic_service_gear.xml`, título estático `service_notification_title`. El indicador de privacidad y la entrada FGS del sistema no se pueden ocultar.
+- `PhotoCaptureService`: FGS tipo `camera` separado (fotos activas, default apagado, cámara `both`/`back`/`front`), intervalo `photo_interval_minutes` (1-1440, default 5). Toma trasera y frontal secuencial; `PhotoCapturer` usa Camera2 + `SurfaceTexture` offscreen, JPEG baja calidad (máx 640px, ~2-6 KB), guarda `isDark`/`luma`; `lastStartError` registra fallo de arranque. En Android 14 no puede iniciarse desde background sin allowlist; se reconcilia al abrir la app o al disparar el sync por alarma.
 - `NotificationLogService`: `NotificationListenerService`; guarda notificaciones de apps de usuario y aplica `NotificationFilter`.
-- `BootReceiver`: recibe `BOOT_COMPLETED`; si hay permiso de ubicación (`ACCESS_FINE_LOCATION` o `ACCESS_COARSE_LOCATION`), inicia `TrackerService` con `startForegroundService`. No usa `LOCKED_BOOT_COMPLETED`. Requiere `RECEIVE_BOOT_COMPLETED` y, en MIUI, Autostart habilitado.
-- `SyncScheduler`: ligado al FGS; primer envío a los ~5 s y luego cada intervalo de envío configurable (1-1440 min, default 10).
+- `BootReceiver`: recibe `BOOT_COMPLETED`; si hay permiso de ubicación (`ACCESS_FINE_LOCATION` o `ACCESS_COARSE_LOCATION`), inicia `TrackerService` con `startForegroundService`. No usa `LOCKED_BOOT_COMPLETED`. Requiere `RECEIVE_BOOT_COMPLETED` y, en MIUI, Autostart habilitado. `TrackerService` reprograma la alarma de sync al arrancar.
+- `SyncScheduler`: `AlarmManager.setAndAllowWhileIdle` (`ELAPSED_REALTIME_WAKEUP`) + `SyncAlarmReceiver` (goAsync + `PARTIAL_WAKE_LOCK`), porque un `ScheduledExecutorService` in-process se congela en Doze. Primer envío a los ~5 s; luego intervalo `sync_interval_minutes` (1-1440, default 10); ante error backoff 1/2/4… min con tope en el intervalo (contador persistido en `sync_state`); éxito/skip reprograma intervalo. Cancelada en `TrackerService.onDestroy`.
+- Config remota: `SyncManager.applyRemoteConfig` aplica `capture_interval_minutes`, `sync_interval_minutes`, `photo_interval_minutes`, `photos_enabled`, `photo_camera` cuando llega `config.config_updated_at` mayor al `applied_config_at` local; la config viene en la respuesta de `POST /api/ingest` (sin heartbeat). Reprograma servicios y scheduler; si `photos_enabled=true` y falta `CAMERA` o falla el arranque, lo registra y la app lo resuelve al abrirse.
 
 ### Settings del collector
 
@@ -63,8 +64,9 @@ Estado 2026-12-25: ambos builds compilan. Verificado en manifiestos fusionados q
 
 ### SQLite y filtros
 
-- `DbHelper`: `SQLiteOpenHelper` singleton (`tracker.db`), escrituras serializadas; `DB_VERSION = 3`.
-- Tablas `location_points` y `notification_logs`; columnas `synced_at` (`NULL` = pendiente); índices `idx_location_synced`, `idx_notification_synced` y los índices v2 de fecha/app/key.
+- `DbHelper`: `SQLiteOpenHelper` singleton (`tracker.db`), escrituras serializadas; `DB_VERSION = 5`.
+- Tablas `location_points`, `notification_logs` y `photo_logs` (`id`, `ts`, `camera`, `file_path`, `width`, `height`, `size_bytes`, `luma`, `synced_at`); índices de synced y filtros v2.
+- Delete-on-sync: al confirmar un lote, `markLocationsSynced`/`markNotificationsSynced` borran las filas subidas; las fotos se marcan con `synced_at` y se elimina el archivo local tras subirlas (quedan metadatos en `photo_logs`).
 - Historial de ubicaciones: filtros de fecha (Todo/Hoy/Ayer/7 días/rango), sin filtro de app.
 - Notificaciones: filtros por app, fecha y texto con debounce; `FilterBar` sticky con auto-scroll y estado vacío.
 - `CsvExporter`: exporta tablas a `Android/data/com.marco.tracker/files/*.csv`.
@@ -120,6 +122,7 @@ Start-Process python -ArgumentList 'mock-server/server.py' -WorkingDirectory <re
 
 - Tests: `python mock-server/test_server.py` (5 tests OK al 2026-12-25).
 - Si había un proceso viejo del mock corriendo, reiniciarlo con el token nuevo antes de QA.
+- El mock legacy no implementa `/api/photos` ni config remota (`/api/devices/:id/config`); para fotos/config usar el backend Node (`back/`).
 
 ## Instalación y permisos
 
@@ -183,6 +186,15 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - El launcher MIUI registró `Launcher.AllAppsList updatePackage` para ambos paquetes tras la instalación; falta confirmación visual en el drawer.
 - Se ejecutó reinicio real a las 11:50:56. El ADB inalámbrico no reconectó automáticamente; la verificación del arranque automático tras boot queda pendiente de reconectar ADB.
 
+### Verificado el 2026-12-28 (Xiaomi 22021211RG, Android 14, HyperOS)
+
+- Builds `:app:assembleCollectorDebug :app:assembleReceiverDebug` OK; `DB_VERSION = 5`.
+- Finding 5 reproducido con APK previo: con `photos_enabled=true` remoto y app en background (sync por timer in-process), `PhotoCaptureService.ensureForeground` lanzó `SecurityException` (`Starting FGS with type camera ... targetSDK=34 ... must be in the eligible state/exemptions`), el servicio hizo `stopSelf()` y la config quedó aplicada (`applied_config_at` actualizado) sin servicio corriendo; abrir la app no lo recuperaba.
+- Fix 5 verificado con APK nuevo: sync por alarma con `CAMERA` revocada → `photos_enabled=true` guardado pero `PhotoCaptureService` no arranca (solo queda `TrackerService` en `dumpsys activity services`); al otorgar `CAMERA` y abrir la app, `MainActivity` (`onNewIntent`/`onResume`) inicia `PhotoCaptureService` en foreground y sube las fotos pendientes (ids 103/104 y luego 105-108).
+- Finding 6 reproducido con APK previo: en IDLE forzado (`cmd deviceidle force-idle`, `mWakefulness=Dozing`, pantalla apagada, sin cargador, de 00:08:53 a 00:11:40) el sync esperado a las 00:09:25 no corrió y apareció a las 00:10:59 (~95 s tarde); captura GPS de 00:09:16 → 00:10:16; `dumpsys alarm` sin alarmas de la app.
+- Fix 6 verificado con APK nuevo: `dumpsys alarm` muestra `ELAPSED_WAKEUP` tag `*walarm*:com.marco.tracker.action.SYNC_ALARM`; en `IDLE` forzado + pantalla apagada + sin cargador la alarma fue diferida por cuota de Doze (~3m35s) pero disparó (00:22:33), aplicó config remota y sincronizó OK mientras seguía `IDLE`; luego reprogramó siguiente alarma. `WAKE_LOCK` y `SyncAlarmReceiver` presentes.
+- Fotografía periódica: capturas reales `back`/`front` guardadas y subidas, archivo local eliminado; fotos oscuras marcadas (`dark=true`, luma 2.5) sin bloquear envío.
+
 ### Pendiente de QA en dispositivo
 
 1. Reconectar ADB tras el reinicio y verificar `BootReceiver` real: log `Servicio iniciado tras reinicio`, proceso/FGS antes de abrir la app y nueva captura. Si MIUI lo bloquea, habilitar Autostart y batería sin restricciones.
@@ -198,6 +210,8 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - En release, HTTP cleartext no está habilitado; para producción usar HTTPS o configurar red explícitamente.
 - SQLite local y token se guardan sin cifrar en prefs privadas de la app.
 - La captura programada puede verse afectada por Doze/MIUI; requiere whitelist y Autostart para el collector.
+- El sync programado ahora usa alarma con despertador (`setAndAllowWhileIdle`), pero en Doze profundo Android aplica cuota de alarmas (~1 cada 9 min por app) y restricción de red; con intervalos de 1 min el envío real puede ser menos frecuente. `ACCESS_BACKGROUND_LOCATION` fue denegado en las pruebas; el FGS de ubicación iniciado desde `MainActivity`/alarma funciona, pero el arranque por `BOOT_COMPLETED` debe verificarse con reinicio real.
+- Las fotos se pueden capturar con pantalla apagada pero HyperOS/ahorro de batería puede abortar la cámara; las oscuras (luma baja) se guardan y suben igual.
 - El arranque automático tras reinicio requiere que la app haya sido abierta al menos una vez, `RECEIVE_BOOT_COMPLETED`, permiso de ubicación vigente y, en MIUI, Autostart habilitado; un force-stop del usuario impide recibir `BOOT_COMPLETED` hasta abrir la app.
 - Con la ubicación global del teléfono apagada, el FGS puede estar corriendo pero no guarda puntos nuevos.
 - El listener de notificaciones solo captura desde que está habilitado/conectado.

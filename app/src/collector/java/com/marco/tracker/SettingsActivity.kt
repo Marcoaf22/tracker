@@ -266,8 +266,8 @@ class SettingsActivity : Activity() {
                 editPhotoInterval.setText(settings.photoIntervalMinutes.toString())
                 if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
                     requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-                } else {
-                    PhotoCaptureService.syncState(this, refresh = true)
+                } else if (!PhotoCaptureService.syncState(this, refresh = true) && settings.photosEnabled) {
+                    Toast.makeText(this, R.string.photo_service_start_error, Toast.LENGTH_LONG).show()
                 }
                 Toast.makeText(
                     this,

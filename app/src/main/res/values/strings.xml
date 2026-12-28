@@ -218,6 +218,8 @@
     <string name="warning_battery_opt">⚠ Ahorro de batería activo: el sistema puede pausar las capturas. Tocá para quitar restricción.</string>
     <string name="permission_camera_required">Sin permiso de cámara no se pueden capturar fotos</string>
     <string name="photo_service_start_error">No se pudo iniciar la captura de fotos (abrí la app en primer plano)</string>
+    <string name="photo_state_permission">Falta cámara</string>
+    <string name="photo_state_pending">Pendiente</string>
     <string name="settings_photos_enabled">Capturar fotos periódicamente</string>
     <string name="settings_photos_hint">Saca fotos en baja calidad (máx. 640px, JPEG 50%) y las sube a Supabase Storage.</string>
     <string name="settings_photo_interval_label">Intervalo de fotos (minutos)</string>

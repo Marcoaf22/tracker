@@ -34,16 +34,19 @@ class PhotoCaptureService : Service() {
         }
         val settings = SyncSettingsStore.load(this)
         if (!settings.photosEnabled || !hasCameraPermission(this)) {
+            lastStartError = null
             stopSelf()
             return START_NOT_STICKY
         }
         try {
             ensureForeground(settings)
         } catch (t: Throwable) {
+            lastStartError = (t.message ?: t.javaClass.simpleName).take(160)
             Log.e(TAG, "No se pudo iniciar servicio de fotos: ${t.message}", t)
             stopSelf()
             return START_NOT_STICKY
         }
+        lastStartError = null
         isRunning = true
         if (!started) {
             started = true
@@ -173,6 +176,9 @@ class PhotoCaptureService : Service() {
         @Volatile
         var nextCaptureAtMs: Long = 0L
 
+        @Volatile
+        var lastStartError: String? = null
+
         fun hasCameraPermission(context: Context): Boolean =
             context.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
@@ -180,6 +186,7 @@ class PhotoCaptureService : Service() {
         fun syncState(context: Context, refresh: Boolean = false): Boolean {
             val settings = SyncSettingsStore.load(context)
             if (!settings.photosEnabled || !hasCameraPermission(context)) {
+                lastStartError = null
                 stop(context)
                 return false
             }
@@ -190,6 +197,7 @@ class PhotoCaptureService : Service() {
                 context.startForegroundService(intent)
                 true
             } catch (t: Throwable) {
+                lastStartError = (t.message ?: t.javaClass.simpleName).take(160)
                 Log.e(TAG, "No se pudo iniciar PhotoCaptureService: ${t.message}", t)
                 false
             }

@@ -257,7 +257,7 @@ class TrackerService : Service() {
             }
         }
         legacyListener = null
-        SyncScheduler.stop()
+        SyncScheduler.stop(this)
         nextCaptureAtMs = 0L
         isRunning = false
         Log.i(TAG, "Service destruido")

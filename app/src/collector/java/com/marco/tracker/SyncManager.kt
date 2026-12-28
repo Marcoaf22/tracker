@@ -242,7 +242,15 @@ object SyncManager {
             SyncSettingsStore.markConfigApplied(app, updatedAt)
             TrackerService.requestRefresh(app)
             SyncScheduler.reschedule(app)
-            PhotoCaptureService.syncState(app, refresh = true)
+            val photoStarted = PhotoCaptureService.syncState(app, refresh = true)
+            if (updated.photosEnabled && !PhotoCaptureService.hasCameraPermission(app)) {
+                Log.w(TAG, "Fotos activas pero falta permiso CAMERA; se pedira al abrir la app")
+            } else if (updated.photosEnabled && !photoStarted) {
+                Log.w(
+                    TAG,
+                    "Fotos activas pero PhotoCaptureService no pudo iniciarse; se reintentara al abrir la app"
+                )
+            }
             Log.i(
                 TAG,
                 "Config remota aplicada updatedAt=$updatedAt loc=${updated.captureIntervalMinutes}m sync=${updated.syncIntervalMinutes}m photo=${updated.photoIntervalMinutes}m enabled=${updated.photosEnabled}"
