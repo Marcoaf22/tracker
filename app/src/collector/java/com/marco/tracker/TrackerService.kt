@@ -21,6 +21,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TrackerService : Service() {
 
@@ -28,6 +30,9 @@ class TrackerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val callbackExecutor = Executor { command -> handler.post(command) }
     private val captureRunnable = Runnable { performCapture() }
+    private val collectorExecutor = Executors.newSingleThreadExecutor()
+    private val collectionRunning = AtomicBoolean(false)
+    private val collectRunnable = Runnable { triggerPassiveCollection() }
 
     private var started = false
     private var captureInFlight = false
@@ -55,6 +60,7 @@ class TrackerService : Service() {
             startCapturing()
         } else if (intent?.action == ACTION_REFRESH) {
             rescheduleNextCapture()
+            scheduleCollection(0L)
         }
         SyncScheduler.reschedule(this)
         return START_STICKY
@@ -113,6 +119,42 @@ class TrackerService : Service() {
             return
         }
         scheduleCapture(0L)
+        scheduleCollection(0L)
+    }
+
+    private fun scheduleCollection(delayMs: Long) {
+        handler.removeCallbacks(collectRunnable)
+        if (!started) return
+        handler.postDelayed(collectRunnable, delayMs)
+    }
+
+    private fun scheduleNextCollection() {
+        val settings = SyncSettingsStore.load(this)
+        scheduleCollection(settings.captureIntervalMinutes.toLong() * 60_000L)
+    }
+
+    private fun triggerPassiveCollection() {
+        if (!started) return
+        if (!collectionRunning.compareAndSet(false, true)) {
+            scheduleNextCollection()
+            return
+        }
+        val app = applicationContext
+        collectorExecutor.execute {
+            try {
+                UsageStatsCollector.collect(app)
+                CallLogCollector.collect(app)
+                ContactsCollector.collect(app)
+                ContextCollector.collect(app)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Recoleccion pasiva fallo: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                collectionRunning.set(false)
+                handler.post {
+                    if (started) scheduleNextCollection()
+                }
+            }
+        }
     }
 
     private fun scheduleCapture(delayMs: Long) {
@@ -243,6 +285,8 @@ class TrackerService : Service() {
     override fun onDestroy() {
         started = false
         handler.removeCallbacksAndMessages(null)
+        collectionRunning.set(false)
+        collectorExecutor.shutdownNow()
         timeoutRunnable = null
         captureToken += 1
         captureInFlight = false

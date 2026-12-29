@@ -1,0 +1,154 @@
+package com.marco.tracker
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.ImageButton
+import android.widget.ListView
+import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class RemoteCallsActivity : Activity() {
+
+    private lateinit var listView: ListView
+    private lateinit var toolbarSubtitle: TextView
+    private lateinit var emptyView: View
+    private lateinit var emptyTitle: TextView
+    private lateinit var emptySubtitle: TextView
+
+    private var loading = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_remote_list)
+        val deviceId = DeviceDetailActivity.deviceId(intent)
+        val displayName = DeviceDetailActivity.displayName(intent).ifBlank { deviceId }
+        if (deviceId.isBlank()) {
+            finish()
+            return
+        }
+        listView = findViewById(R.id.remoteListView)
+        toolbarSubtitle = findViewById(R.id.toolbarSubtitle)
+        emptyView = findViewById(R.id.emptyView)
+        emptyTitle = findViewById(R.id.emptyTitle)
+        emptySubtitle = findViewById(R.id.emptySubtitle)
+        findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
+        findViewById<TextView>(R.id.toolbarTitle).setText(R.string.title_calls)
+        toolbarSubtitle.text = displayName
+        load(deviceId)
+    }
+
+    private fun load(deviceId: String) {
+        if (loading) return
+        loading = true
+        toolbarSubtitle.setText(R.string.count_loading)
+        val appContext = applicationContext
+        Thread {
+            val result = RemoteApi.loadCalls(appContext, deviceId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                loading = false
+                when (result) {
+                    is RemoteResult.Success -> render(result.value)
+                    is RemoteResult.Error -> {
+                        toolbarSubtitle.setText(R.string.receiver_empty_error_title)
+                        listView.adapter = null
+                        emptyTitle.setText(R.string.receiver_empty_error_title)
+                        emptySubtitle.text = result.message
+                        emptyView.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun render(rows: List<CallLogRow>) {
+        toolbarSubtitle.text = resources.getQuantityString(
+            R.plurals.receiver_calls_qty,
+            rows.size,
+            rows.size
+        )
+        if (rows.isEmpty()) {
+            listView.adapter = null
+            emptyTitle.setText(R.string.empty_calls)
+            emptySubtitle.setText(R.string.receiver_remote_empty_calls_sub)
+            emptyView.visibility = View.VISIBLE
+        } else {
+            emptyView.visibility = View.GONE
+            listView.adapter = CallAdapter(rows)
+        }
+    }
+
+    private fun typeLabel(type: String): Int = when (type) {
+        "incoming" -> R.string.call_type_incoming
+        "outgoing" -> R.string.call_type_outgoing
+        "missed" -> R.string.call_type_missed
+        "rejected" -> R.string.call_type_rejected
+        "blocked" -> R.string.call_type_blocked
+        "voicemail" -> R.string.call_type_voicemail
+        else -> R.string.call_type_other
+    }
+
+    private fun durationText(seconds: Int): String {
+        val total = seconds.coerceAtLeast(0)
+        val hours = total / 3600
+        val minutes = (total % 3600) / 60
+        val secs = total % 60
+        return when {
+            hours > 0 -> "${hours} h ${minutes} min"
+            minutes > 0 -> "${minutes} min ${secs} s"
+            else -> "${secs} s"
+        }
+    }
+
+    private inner class CallAdapter(
+        private val items: List<CallLogRow>
+    ) : BaseAdapter() {
+
+        private val timeFormat = SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault())
+
+        override fun getCount(): Int = items.size
+
+        override fun getItem(position: Int): CallLogRow = items[position]
+
+        override fun getItemId(position: Int): Long = items[position].id
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val view = convertView
+                ?: LayoutInflater.from(this@RemoteCallsActivity)
+                    .inflate(R.layout.item_call, parent, false)
+            val call = items[position]
+            val display = call.cachedName?.takeIf { it.isNotBlank() }
+                ?: call.number.takeIf { it.isNotBlank() }
+                ?: getString(R.string.call_unknown_number)
+            view.findViewById<TextView>(R.id.callName).text = display
+            val typeView = view.findViewById<TextView>(R.id.callType)
+            typeView.text = getString(typeLabel(call.type))
+            typeView.setTextColor(
+                getColor(if (call.type == "missed") R.color.call_missed else R.color.text_muted)
+            )
+            view.findViewById<TextView>(R.id.callTime).text = timeFormat.format(Date(call.ts))
+            val durationView = view.findViewById<TextView>(R.id.callDuration)
+            durationView.text = if (call.durationSeconds > 0 && call.type != "missed") {
+                getString(R.string.call_duration_format, durationText(call.durationSeconds))
+            } else {
+                ""
+            }
+            return view
+        }
+    }
+
+    companion object {
+        fun newIntent(context: Context, deviceId: String, displayName: String): Intent =
+            Intent(context, RemoteCallsActivity::class.java)
+                .putExtra("remote_device_id", deviceId)
+                .putExtra("remote_device_name", displayName)
+    }
+}

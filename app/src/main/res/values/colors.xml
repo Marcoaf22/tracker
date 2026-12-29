@@ -15,4 +15,5 @@
     <color name="warning_bg">#FEF3C7</color>
     <color name="warning_stroke">#F59E0B</color>
     <color name="warning_text">#92400E</color>
+    <color name="call_missed">#DC2626</color>
 </resources>

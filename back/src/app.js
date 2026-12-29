@@ -5,8 +5,31 @@ const MAX_PHOTO_BODY = 2 * 1024 * 1024;
 const DEFAULT_LOCATION_LIMIT = 5000;
 const DEFAULT_NOTIFICATION_LIMIT = 2000;
 const DEFAULT_PHOTO_LIMIT = 100;
+const DEFAULT_USAGE_LIMIT = 5000;
+const DEFAULT_CALL_LIMIT = 2000;
+const DEFAULT_CONTEXT_LIMIT = 500;
+const DEFAULT_CONTACTS_LIMIT = 10000;
 const MAX_LIMIT = 10000;
 const MAX_PHOTO_LIMIT = 500;
+const MAX_CONTACTS = 10000;
+const USAGE_TYPES = new Set([
+  "activity_resumed",
+  "activity_paused",
+  "activity_stopped",
+  "screen_on",
+  "screen_off",
+  "keyguard_shown",
+  "keyguard_hidden",
+]);
+const CALL_TYPES = new Set([
+  "incoming",
+  "outgoing",
+  "missed",
+  "rejected",
+  "blocked",
+  "voicemail",
+  "other",
+]);
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -50,7 +73,7 @@ function asText(value) {
   return String(value);
 }
 
-function parseIngest(body) {
+function parseIngest(body, clientIp = null) {
   if (!isPlainObject(body)) {
     throw httpError(400, "El cuerpo debe ser un objeto JSON");
   }
@@ -67,8 +90,23 @@ function parseIngest(body) {
 
   const rawLocations = body.locations || [];
   const rawNotifications = body.notifications || [];
-  if (!Array.isArray(rawLocations) || !Array.isArray(rawNotifications)) {
-    throw httpError(400, "locations y notifications deben ser listas");
+  const rawUsage = body.usage || [];
+  const rawContext = body.context || [];
+  const rawCalls = body.calls || [];
+  const contactsProvided = body.contacts !== undefined && body.contacts !== null;
+  const rawContacts = contactsProvided ? body.contacts : [];
+  if (
+    !Array.isArray(rawLocations) ||
+    !Array.isArray(rawNotifications) ||
+    !Array.isArray(rawUsage) ||
+    !Array.isArray(rawContext) ||
+    !Array.isArray(rawCalls) ||
+    !Array.isArray(rawContacts)
+  ) {
+    throw httpError(400, "locations, notifications, usage, context, calls y contacts deben ser listas");
+  }
+  if (rawContacts.length > MAX_CONTACTS) {
+    throw httpError(413, "too_many_contacts");
   }
 
   const receivedAt = Date.now();
@@ -117,6 +155,86 @@ function parseIngest(body) {
     });
   }
 
+  const usage = [];
+  for (const item of rawUsage) {
+    if (!isPlainObject(item)) continue;
+    const id = asInt(item.id);
+    if (id === null) continue;
+    const type = asText(item.type)?.trim().toLowerCase() ?? "";
+    if (!USAGE_TYPES.has(type)) continue;
+    usage.push({
+      device_id: deviceId,
+      id,
+      ts: asInt(item.ts),
+      type,
+      package_name: asText(item.package),
+      app_label: asText(item.app_label),
+      class_name: asText(item.class_name),
+      received_at: receivedAt,
+      payload: item,
+    });
+  }
+
+  const context = [];
+  for (const item of rawContext) {
+    if (!isPlainObject(item)) continue;
+    const id = asInt(item.id);
+    if (id === null) continue;
+    context.push({
+      device_id: deviceId,
+      id,
+      ts: asInt(item.ts),
+      battery_pct: asInt(item.battery_pct),
+      charging: Boolean(item.charging),
+      transport: asText(item.transport),
+      ssid: asText(item.ssid),
+      bssid: asText(item.bssid),
+      public_ip: clientIp,
+      received_at: receivedAt,
+      payload: item,
+    });
+  }
+
+  const calls = [];
+  for (const item of rawCalls) {
+    if (!isPlainObject(item)) continue;
+    const id = asInt(item.id);
+    if (id === null) continue;
+    const rawType = asText(item.type)?.trim().toLowerCase() ?? "";
+    calls.push({
+      device_id: deviceId,
+      id,
+      ts: asInt(item.ts),
+      number: asText(item.number),
+      cached_name: asText(item.cached_name),
+      type: CALL_TYPES.has(rawType) ? rawType : "other",
+      duration_s: asInt(item.duration_s),
+      received_at: receivedAt,
+      payload: item,
+    });
+  }
+
+  const contactsSnapshotId =
+    (asText(body.contacts_snapshot_id)?.trim() || batchId || `snap-${receivedAt}`).slice(0, 128);
+  const contacts = [];
+  const seenPhones = new Set();
+  if (contactsProvided) {
+    for (const item of rawContacts) {
+      if (!isPlainObject(item)) continue;
+      const phone = (asText(item.phone)?.trim() ?? "").slice(0, 64);
+      if (!phone || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+      const name = (asText(item.display_name)?.trim() ?? "").slice(0, 200);
+      contacts.push({
+        device_id: deviceId,
+        phone,
+        display_name: name || phone,
+        snapshot_id: contactsSnapshotId,
+        received_at: receivedAt,
+      });
+    }
+  }
+
   return {
     device_id: deviceId,
     device_name: deviceName,
@@ -124,8 +242,18 @@ function parseIngest(body) {
     received_at: receivedAt,
     receivedLocations: rawLocations.length,
     receivedNotifications: rawNotifications.length,
+    receivedUsage: rawUsage.length,
+    receivedContext: rawContext.length,
+    receivedCalls: rawCalls.length,
+    receivedContacts: rawContacts.length,
     locations,
     notifications,
+    usage,
+    context,
+    calls,
+    contactsProvided,
+    contactsSnapshotId,
+    contacts,
   };
 }
 
@@ -170,6 +298,30 @@ function decodeSegment(segment) {
   } catch {
     return segment;
   }
+}
+
+function defaultResourceLimit(resource) {
+  if (resource === "locations") return DEFAULT_LOCATION_LIMIT;
+  if (resource === "notifications") return DEFAULT_NOTIFICATION_LIMIT;
+  if (resource === "photos") return DEFAULT_PHOTO_LIMIT;
+  if (resource === "usage") return DEFAULT_USAGE_LIMIT;
+  if (resource === "calls") return DEFAULT_CALL_LIMIT;
+  if (resource === "context") return DEFAULT_CONTEXT_LIMIT;
+  if (resource === "contacts") return DEFAULT_CONTACTS_LIMIT;
+  return DEFAULT_LOCATION_LIMIT;
+}
+
+function clientIpFromRequest(req) {
+  const headers = req.headers ?? {};
+  const forwarded = headers["x-forwarded-for"] ?? headers["X-Forwarded-For"];
+  if (forwarded) {
+    const first = String(forwarded).split(",")[0].trim();
+    if (first) return first.slice(0, 64);
+  }
+  const realIp = headers["x-real-ip"] ?? headers["X-Real-Ip"];
+  if (realIp && String(realIp).trim()) return String(realIp).trim().slice(0, 64);
+  const socketIp = req.socket?.remoteAddress;
+  return socketIp ? String(socketIp).slice(0, 64) : null;
 }
 
 function sendJson(res, status, payload) {
@@ -320,7 +472,16 @@ export function createApp({ db, token, now = () => Date.now() }) {
       return;
     }
 
-    const validResources = new Set(["locations", "notifications", "photos", "config"]);
+    const validResources = new Set([
+      "locations",
+      "notifications",
+      "photos",
+      "config",
+      "usage",
+      "calls",
+      "context",
+      "contacts",
+    ]);
     const rewrittenId = url.searchParams.get("__device_id");
     const rewrittenResource = url.searchParams.get("__resource");
     const hasRewriteTarget =
@@ -351,12 +512,7 @@ export function createApp({ db, token, now = () => Date.now() }) {
           sendJson(res, 200, { ok: true, device_id: deviceId, config });
           return;
         }
-        const defaultLimit =
-          resource === "locations"
-            ? DEFAULT_LOCATION_LIMIT
-            : resource === "notifications"
-              ? DEFAULT_NOTIFICATION_LIMIT
-              : DEFAULT_PHOTO_LIMIT;
+        const defaultLimit = defaultResourceLimit(resource);
         const maxLimit = resource === "photos" ? MAX_PHOTO_LIMIT : MAX_LIMIT;
         const limit = parseLimit(url.searchParams.get("limit"), defaultLimit);
         if (limit === null || limit > maxLimit) {
@@ -382,6 +538,38 @@ export function createApp({ db, token, now = () => Date.now() }) {
             device_id: deviceId,
             count: notifications.length,
             notifications,
+          });
+        } else if (resource === "usage") {
+          const usage = await db.deviceUsage(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: usage.length,
+            usage,
+          });
+        } else if (resource === "calls") {
+          const calls = await db.deviceCalls(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: calls.length,
+            calls,
+          });
+        } else if (resource === "context") {
+          const context = await db.deviceContext(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: context.length,
+            context,
+          });
+        } else if (resource === "contacts") {
+          const contacts = await db.deviceContacts(deviceId, limit);
+          sendJson(res, 200, {
+            ok: true,
+            device_id: deviceId,
+            count: contacts.length,
+            contacts,
           });
         } else {
           const photos = await db.devicePhotos(deviceId, limit);
@@ -503,15 +691,23 @@ export function createApp({ db, token, now = () => Date.now() }) {
         return;
       }
       const body = await readJsonBody(req);
-      const payload = parseIngest(body);
+      const payload = parseIngest(body, clientIpFromRequest(req));
       const result = await db.ingest(payload);
       const received = {
         locations: payload.receivedLocations,
         notifications: payload.receivedNotifications,
+        usage: payload.receivedUsage,
+        context: payload.receivedContext,
+        calls: payload.receivedCalls,
+        contacts: payload.receivedContacts,
       };
       const inserted = {
         locations: result.locationsInserted,
         notifications: result.notificationsInserted,
+        usage: result.usageInserted,
+        context: result.contextInserted,
+        calls: result.callsInserted,
+        contacts: result.contactsInserted,
       };
       sendJson(res, 200, {
         ok: true,
@@ -525,6 +721,10 @@ export function createApp({ db, token, now = () => Date.now() }) {
         duplicates: {
           locations: received.locations - inserted.locations,
           notifications: received.notifications - inserted.notifications,
+          usage: received.usage - inserted.usage,
+          context: received.context - inserted.context,
+          calls: received.calls - inserted.calls,
+          contacts: received.contacts - inserted.contacts,
         },
         config: result.config ?? null,
       });

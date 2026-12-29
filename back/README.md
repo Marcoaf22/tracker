@@ -6,12 +6,16 @@ API mínima para el collector y el receptor: guarda lotes de ubicaciones/notific
 
 Auth: `Authorization: Bearer <API_KEY>` en todas las rutas salvo `/api/health`.
 
-- `POST /api/ingest` — guarda un lote (`device_id`, `device_name`, `batch_id`, `locations[]`, `notifications[]`). Deduplica por `(device_id, id)`. Devuelve `config` remota del dispositivo si existe.
+- `POST /api/ingest` — guarda un lote (`device_id`, `device_name`, `batch_id`, `locations[]`, `notifications[]`, `usage[]`, `context[]`, `calls[]`, `contacts[]`, `contacts_snapshot_id`). Deduplica por `(device_id, id)` y por llaves naturales (`usage`: `ts,type,package`; `contacts`: `device_id,phone` reemplazando el snapshot anterior). La IP pública de `context[]` se completa en el servidor. Devuelve `config` remota del dispositivo si existe y contadores `received`/`inserted`/`duplicates`.
 - `POST /api/photos` — sube JPEG crudo (`Content-Type: image/jpeg`; metadatos en headers `X-Device-Id`, `X-Photo-Id`, `X-Photo-Ts`, `X-Photo-Camera`, `X-Photo-Width`, `X-Photo-Height`) a Storage y registra en `public.photos`.
 - `GET /api/devices` — dispositivos con contadores y último punto (sin config).
 - `GET /api/devices/{id}/locations?limit=N` — ubicaciones (default 5000, máx 10000).
 - `GET /api/devices/{id}/notifications?limit=N` — notificaciones (default 2000, máx 10000).
 - `GET /api/devices/{id}/photos?limit=N` — fotos con `signed_url` temporal (default 100, máx 500).
+- `GET /api/devices/{id}/usage?limit=N` — eventos de uso (default 5000, máx 10000, orden ascendente).
+- `GET /api/devices/{id}/calls?limit=N` — historial de llamadas (default 2000, máx 10000, más nuevas primero).
+- `GET /api/devices/{id}/contacts?limit=N` — contactos del último snapshot (default 10000, máx 10000, alfabético).
+- `GET /api/devices/{id}/context?limit=N` — estado del dispositivo (batería, carga, red, SSID/BSSID, IP pública; default 500, máx 2000, más nuevos primero).
 - `GET /api/devices/{id}/config` — config remota vigente (`capture_interval_minutes`, `sync_interval_minutes`, `photo_interval_minutes`, `photos_enabled`, `photo_camera`, `config_updated_at`).
 - `PUT /api/devices/{id}/config` — actualiza campos de config (valores `null` desactivan el override); bumpea `config_updated_at`.
 - `GET /api/health` — público.
@@ -19,7 +23,7 @@ Auth: `Authorization: Bearer <API_KEY>` en todas las rutas salvo `/api/health`.
 ## 1. Supabase
 
 1. Crear un proyecto en Supabase.
-2. SQL Editor → pegar y ejecutar `sql/schema.sql` (crea `devices` con columnas de config remota, `locations`, `notifications`, `photos`, crea el bucket privado `photos` de Storage, activa RLS sin acceso público y recarga el schema cache de PostgREST).
+2. SQL Editor → pegar y ejecutar `sql/schema.sql` (crea `devices` con columnas de config remota, `locations`, `notifications`, `photos`, `usage_events`, `device_context`, `call_logs`, `contacts`, crea el bucket privado `photos` de Storage, activa RLS sin acceso público y recarga el schema cache de PostgREST). Es idempotente: volver a correrlo aplica tablas/índices nuevos.
 3. Copiar `SUPABASE_URL` (Project Settings → API) y `SUPABASE_SERVICE_ROLE_KEY` (o la secret key `sb_secret_...`).
 
 ## 2. Key de la API
@@ -83,6 +87,10 @@ curl -H "Authorization: Bearer $KEY" -H "X-Device-Id: test-device" -H "X-Photo-I
   -H "X-Photo-Ts: 1766800000000" -H "X-Photo-Camera: back" -H "Content-Type: image/jpeg" \
   --data-binary @foto.jpg $URL/api/photos
 curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/photos?limit=10"
+curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/usage?limit=10"
+curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/calls?limit=10"
+curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/contacts?limit=10"
+curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/context?limit=10"
 ```
 
 Repetir el mismo `POST` debe devolver `inserted` en 0 y `duplicates` con los valores recibidos.

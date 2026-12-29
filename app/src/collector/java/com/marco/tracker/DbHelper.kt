@@ -64,6 +64,10 @@ class DbHelper private constructor(context: Context) :
             "CREATE UNIQUE INDEX idx_notification_key_post_time ON notification_logs(key, post_time)"
         )
         createPhotoTable(db)
+        createUsageTable(db)
+        createContextTable(db)
+        createCallLogTable(db)
+        createContactsTable(db)
         createLookupIndexes(db)
         createSyncIndexes(db)
     }
@@ -82,6 +86,79 @@ class DbHelper private constructor(context: Context) :
             db.execSQL("ALTER TABLE photo_logs ADD COLUMN is_dark INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE photo_logs ADD COLUMN luma REAL")
         }
+        if (oldVersion < 6) {
+            createUsageTable(db)
+            createContextTable(db)
+            createCallLogTable(db)
+            createContactsTable(db)
+            createSyncIndexes(db)
+        }
+    }
+
+    private fun createUsageTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS usage_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                type TEXT NOT NULL,
+                package TEXT NOT NULL DEFAULT '',
+                app_label TEXT,
+                class_name TEXT,
+                synced_at INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_unique ON usage_events(ts, type, package)"
+        )
+    }
+
+    private fun createContextTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS device_context (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                battery_pct INTEGER,
+                charging INTEGER NOT NULL DEFAULT 0,
+                transport TEXT,
+                ssid TEXT,
+                bssid TEXT,
+                synced_at INTEGER
+            )
+            """.trimIndent()
+        )
+    }
+
+    private fun createCallLogTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS call_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                number TEXT NOT NULL DEFAULT '',
+                cached_name TEXT,
+                type TEXT NOT NULL,
+                duration_s INTEGER NOT NULL DEFAULT 0,
+                synced_at INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_call_unique ON call_logs(ts, number, type, duration_s)"
+        )
+    }
+
+    private fun createContactsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS contacts (
+                phone TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     private fun createPhotoTable(db: SQLiteDatabase) {
@@ -112,6 +189,15 @@ class DbHelper private constructor(context: Context) :
         )
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_notification_synced ON notification_logs(synced_at)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_usage_synced ON usage_events(synced_at)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_context_synced ON device_context(synced_at)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS idx_call_synced ON call_logs(synced_at)"
         )
     }
 
@@ -405,6 +491,9 @@ class DbHelper private constructor(context: Context) :
             db.execSQL("UPDATE location_points SET synced_at = NULL")
             db.execSQL("UPDATE notification_logs SET synced_at = NULL")
             db.execSQL("UPDATE photo_logs SET synced_at = NULL")
+            db.execSQL("UPDATE usage_events SET synced_at = NULL")
+            db.execSQL("UPDATE device_context SET synced_at = NULL")
+            db.execSQL("UPDATE call_logs SET synced_at = NULL")
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -498,6 +587,219 @@ class DbHelper private constructor(context: Context) :
         return out
     }
 
+    fun insertUsageEvents(rows: List<UsageEventRow>): Int {
+        if (rows.isEmpty()) return 0
+        val db = writableDatabase
+        var inserted = 0
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                val values = ContentValues().apply {
+                    put("ts", row.ts)
+                    put("type", row.type)
+                    put("package", row.packageName)
+                    if (row.appLabel != null) put("app_label", row.appLabel) else putNull("app_label")
+                    if (row.className != null) put("class_name", row.className) else putNull("class_name")
+                }
+                val result = db.insertWithOnConflict(
+                    "usage_events",
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
+                if (result != -1L) inserted += 1
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return inserted
+    }
+
+    fun pendingUsage(limit: Int): List<Pair<Long, UsageEventRow>> {
+        val out = ArrayList<Pair<Long, UsageEventRow>>()
+        readableDatabase.rawQuery(
+            "SELECT id, ts, type, package, app_label, class_name FROM usage_events " +
+                "WHERE synced_at IS NULL ORDER BY id LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(
+                    id to UsageEventRow(
+                        id = id,
+                        ts = c.getLong(1),
+                        type = c.getString(2),
+                        packageName = c.getString(3) ?: "",
+                        appLabel = c.getString(4),
+                        className = c.getString(5)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun markUsageSynced(ids: List<Long>) = deleteByIds("usage_events", ids)
+
+    fun insertDeviceContext(row: DeviceContextRow): Long {
+        val values = ContentValues().apply {
+            put("ts", row.ts)
+            if (row.batteryPct != null) put("battery_pct", row.batteryPct) else putNull("battery_pct")
+            put("charging", if (row.charging) 1 else 0)
+            if (row.transport != null) put("transport", row.transport) else putNull("transport")
+            if (row.ssid != null) put("ssid", row.ssid) else putNull("ssid")
+            if (row.bssid != null) put("bssid", row.bssid) else putNull("bssid")
+        }
+        return try {
+            writableDatabase.insertOrThrow("device_context", null, values)
+        } catch (t: Throwable) {
+            Log.e("DbHelper", "insertDeviceContext: ${t.message}", t)
+            -1L
+        }
+    }
+
+    fun pendingContext(limit: Int): List<Pair<Long, DeviceContextRow>> {
+        val out = ArrayList<Pair<Long, DeviceContextRow>>()
+        readableDatabase.rawQuery(
+            "SELECT id, ts, battery_pct, charging, transport, ssid, bssid FROM device_context " +
+                "WHERE synced_at IS NULL ORDER BY id LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(
+                    id to DeviceContextRow(
+                        id = id,
+                        ts = c.getLong(1),
+                        batteryPct = if (c.isNull(2)) null else c.getInt(2),
+                        charging = c.getInt(3) != 0,
+                        transport = c.getString(4),
+                        ssid = c.getString(5),
+                        bssid = c.getString(6),
+                        publicIp = null
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun markContextSynced(ids: List<Long>) = deleteByIds("device_context", ids)
+
+    fun insertCallLogs(rows: List<CallLogRow>): Int {
+        if (rows.isEmpty()) return 0
+        val db = writableDatabase
+        var inserted = 0
+        db.beginTransaction()
+        try {
+            rows.forEach { row ->
+                val values = ContentValues().apply {
+                    put("ts", row.ts)
+                    put("number", row.number)
+                    if (row.cachedName != null) put("cached_name", row.cachedName) else putNull("cached_name")
+                    put("type", row.type)
+                    put("duration_s", row.durationSeconds)
+                }
+                val result = db.insertWithOnConflict(
+                    "call_logs",
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
+                if (result != -1L) inserted += 1
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return inserted
+    }
+
+    fun pendingCalls(limit: Int): List<Pair<Long, CallLogRow>> {
+        val out = ArrayList<Pair<Long, CallLogRow>>()
+        readableDatabase.rawQuery(
+            "SELECT id, ts, number, cached_name, type, duration_s FROM call_logs " +
+                "WHERE synced_at IS NULL ORDER BY id LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                out.add(
+                    id to CallLogRow(
+                        id = id,
+                        ts = c.getLong(1),
+                        number = c.getString(2) ?: "",
+                        cachedName = c.getString(3),
+                        type = c.getString(4) ?: "other",
+                        durationSeconds = c.getInt(5)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun markCallsSynced(ids: List<Long>) = deleteByIds("call_logs", ids)
+
+    fun replaceContacts(rows: List<ContactRow>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("contacts", null, null)
+            rows.forEach { row ->
+                val values = ContentValues().apply {
+                    put("phone", row.phone)
+                    put("display_name", row.displayName)
+                }
+                db.insertWithOnConflict(
+                    "contacts",
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun allContacts(): List<ContactRow> {
+        val out = ArrayList<ContactRow>()
+        readableDatabase.rawQuery(
+            "SELECT phone, display_name FROM contacts ORDER BY display_name COLLATE NOCASE, phone",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(ContactRow(phone = c.getString(0), displayName = c.getString(1) ?: c.getString(0)))
+            }
+        }
+        return out
+    }
+
+    private fun deleteByIds(table: String, ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { id ->
+                db.execSQL("DELETE FROM $table WHERE id = ?", arrayOf<Any>(id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun countUsage(): Int = countRows("usage_events")
+
+    fun countCallLogs(): Int = countRows("call_logs")
+
+    fun countContext(): Int = countRows("device_context")
+
+    fun countContacts(): Int = countRows("contacts")
+
     fun countLocations(): Int = countRows("location_points")
 
     fun countNotifications(): Int = countRows("notification_logs")
@@ -519,7 +821,7 @@ class DbHelper private constructor(context: Context) :
 
     companion object {
         const val DB_NAME = "tracker.db"
-        const val DB_VERSION = 5
+        const val DB_VERSION = 6
 
         @Volatile
         private var instance: DbHelper? = null

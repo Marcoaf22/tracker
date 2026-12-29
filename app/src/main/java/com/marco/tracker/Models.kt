@@ -47,3 +47,37 @@ data class RemotePhoto(
     val sizeBytes: Int,
     val signedUrl: String?
 )
+
+data class UsageEventRow(
+    val id: Long,
+    val ts: Long,
+    val type: String,
+    val packageName: String,
+    val appLabel: String?,
+    val className: String?
+)
+
+data class CallLogRow(
+    val id: Long,
+    val ts: Long,
+    val number: String,
+    val cachedName: String?,
+    val type: String,
+    val durationSeconds: Int
+)
+
+data class ContactRow(
+    val phone: String,
+    val displayName: String
+)
+
+data class DeviceContextRow(
+    val id: Long,
+    val ts: Long,
+    val batteryPct: Int?,
+    val charging: Boolean,
+    val transport: String?,
+    val ssid: String?,
+    val bssid: String?,
+    val publicIp: String?
+)

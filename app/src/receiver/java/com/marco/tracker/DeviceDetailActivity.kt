@@ -21,6 +21,7 @@ class DeviceDetailActivity : Activity() {
     private lateinit var detailCreated: TextView
     private lateinit var detailCounts: TextView
     private lateinit var detailLatest: TextView
+    private lateinit var detailContext: TextView
 
     private var loading = false
     private val timeFormat = SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault())
@@ -40,6 +41,7 @@ class DeviceDetailActivity : Activity() {
         detailCreated = findViewById(R.id.detailCreated)
         detailCounts = findViewById(R.id.detailCounts)
         detailLatest = findViewById(R.id.detailLatest)
+        detailContext = findViewById(R.id.detailContext)
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
 
         val title = if (deviceName.isBlank()) deviceId else deviceName
@@ -59,6 +61,18 @@ class DeviceDetailActivity : Activity() {
         findViewById<View>(R.id.detailPhotosButton).setOnClickListener {
             startActivity(RemotePhotosActivity.newIntent(this, deviceId, title))
         }
+        findViewById<View>(R.id.detailUsageButton).setOnClickListener {
+            startActivity(RemoteUsageActivity.newIntent(this, deviceId, title))
+        }
+        findViewById<View>(R.id.detailCallsButton).setOnClickListener {
+            startActivity(RemoteCallsActivity.newIntent(this, deviceId, title))
+        }
+        findViewById<View>(R.id.detailContactsButton).setOnClickListener {
+            startActivity(RemoteContactsActivity.newIntent(this, deviceId, title))
+        }
+        findViewById<View>(R.id.detailContextButton).setOnClickListener {
+            startActivity(RemoteContextActivity.newIntent(this, deviceId, title))
+        }
         findViewById<View>(R.id.detailConfigButton).setOnClickListener {
             startActivity(RemoteDeviceConfigActivity.newIntent(this, deviceId, title))
         }
@@ -76,10 +90,13 @@ class DeviceDetailActivity : Activity() {
         detailCreated.text = ""
         detailCounts.text = ""
         detailLatest.setText(R.string.count_loading)
+        detailContext.text = ""
         val appContext = applicationContext
         val targetId = deviceId
         Thread {
             val result = RemoteApi.loadDevices(appContext)
+            val contextResult = RemoteApi.loadContext(appContext, targetId)
+            val latestContext = (contextResult as? RemoteResult.Success)?.value?.firstOrNull()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 loading = false
@@ -89,7 +106,7 @@ class DeviceDetailActivity : Activity() {
                         if (device == null) {
                             showError(getString(R.string.remote_error_device_not_found))
                         } else {
-                            renderDevice(device)
+                            renderDevice(device, latestContext)
                         }
                     }
                     is RemoteResult.Error -> showError(result.message)
@@ -98,7 +115,7 @@ class DeviceDetailActivity : Activity() {
         }.start()
     }
 
-    private fun renderDevice(device: RemoteDevice) {
+    private fun renderDevice(device: RemoteDevice, latestContext: DeviceContextRow?) {
         detailLastSeen.text = if (device.lastSeenAt > 0L) {
             getString(
                 R.string.receiver_detail_last_seen,
@@ -139,6 +156,45 @@ class DeviceDetailActivity : Activity() {
         } else {
             formatLatest(latest)
         }
+        detailContext.text = if (latestContext == null) {
+            ""
+        } else {
+            formatContext(latestContext)
+        }
+    }
+
+    private fun transportLabel(transport: String?): String = when (transport) {
+        "wifi" -> getString(R.string.transport_wifi)
+        "cellular" -> getString(R.string.transport_cellular)
+        "ethernet" -> getString(R.string.transport_ethernet)
+        "vpn" -> getString(R.string.transport_vpn)
+        "bluetooth" -> getString(R.string.transport_bluetooth)
+        "none" -> getString(R.string.transport_none)
+        null -> getString(R.string.context_no_network)
+        else -> getString(R.string.transport_other)
+    }
+
+    private fun formatContext(row: DeviceContextRow): String {
+        val battery = if (row.batteryPct != null) {
+            getString(R.string.battery_format, row.batteryPct)
+        } else {
+            getString(R.string.battery_unknown)
+        }
+        val charge = getString(if (row.charging) R.string.state_charging else R.string.state_not_charging)
+        val parts = ArrayList<String>()
+        parts.add(battery)
+        parts.add(charge)
+        val ssid = row.ssid
+        if (!ssid.isNullOrBlank()) {
+            parts.add(getString(R.string.context_ssid_format, transportLabel(row.transport), ssid))
+        } else {
+            parts.add(transportLabel(row.transport))
+        }
+        row.publicIp?.takeIf { it.isNotBlank() }?.let {
+            parts.add(getString(R.string.context_ip_format, it))
+        }
+        parts.add(timeFormat.format(Date(row.ts)))
+        return getString(R.string.receiver_detail_last_context, parts.joinToString(" · "))
     }
 
     private fun formatLatest(latest: LocationRecord): String {
@@ -163,6 +219,7 @@ class DeviceDetailActivity : Activity() {
         detailCreated.text = ""
         detailCounts.text = ""
         detailLatest.setText(R.string.receiver_detail_no_latest)
+        detailContext.text = ""
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 

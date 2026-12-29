@@ -247,4 +247,74 @@
     <string name="photo_meta_format">Cámara %1$s · %2$s · %3$d KB</string>
     <string name="photo_meta_no_dim_format">Cámara %1$s · %2$d KB</string>
     <string name="photo_load_error">No se pudo cargar la imagen</string>
+
+    <string name="warning_usage_access_off">⚠ Falta acceso a uso de apps: no se puede registrar la actividad. Tocá para habilitarlo.</string>
+    <string name="warning_call_contacts_off">⚠ Falta permiso de llamadas o contactos: no se pueden registrar. Tocá para habilitar.</string>
+    <string name="receiver_detail_usage">Actividad de uso</string>
+    <string name="receiver_detail_calls">Historial de llamadas</string>
+    <string name="receiver_detail_contacts">Contactos</string>
+    <string name="receiver_detail_context">Estado del dispositivo</string>
+    <string name="receiver_detail_last_context">Último estado: %1$s</string>
+    <string name="title_usage">Actividad de uso</string>
+    <plurals name="receiver_usage_sessions_qty">
+        <item quantity="one">%d sesión</item>
+        <item quantity="other">%d sesiones</item>
+    </plurals>
+    <string name="empty_usage">Todavía no hay actividad</string>
+    <string name="receiver_remote_empty_usage_sub">Si no aparece nada, verificá el permiso de Acceso a uso de apps en el colector.</string>
+    <string name="usage_marker_screen_on">Pantalla encendida</string>
+    <string name="usage_marker_screen_off">Pantalla apagada</string>
+    <string name="usage_marker_keyguard_shown">Pantalla bloqueada</string>
+    <string name="usage_marker_keyguard_hidden">Pantalla desbloqueada</string>
+    <string name="usage_day_today">Hoy</string>
+    <string name="usage_day_yesterday">Ayer</string>
+    <string name="usage_time_range">%1$s–%2$s</string>
+    <string name="usage_session_detail_format">sesión · %1$s</string>
+    <string name="usage_kept_open">sin cierre registrado</string>
+    <string name="title_calls">Historial de llamadas</string>
+    <plurals name="receiver_calls_qty">
+        <item quantity="one">%d llamada</item>
+        <item quantity="other">%d llamadas</item>
+    </plurals>
+    <string name="empty_calls">Todavía no hay llamadas</string>
+    <string name="receiver_remote_empty_calls_sub">Cuando el colector tenga permiso de llamadas, van a aparecer acá.</string>
+    <string name="call_type_incoming">Entrante</string>
+    <string name="call_type_outgoing">Saliente</string>
+    <string name="call_type_missed">Perdida</string>
+    <string name="call_type_rejected">Rechazada</string>
+    <string name="call_type_blocked">Bloqueada</string>
+    <string name="call_type_voicemail">Buzón de voz</string>
+    <string name="call_type_other">Otra</string>
+    <string name="call_unknown_number">Número desconocido</string>
+    <string name="call_duration_format">Duración %1$s</string>
+    <string name="title_contacts">Contactos</string>
+    <plurals name="receiver_contacts_qty">
+        <item quantity="one">%d contacto</item>
+        <item quantity="other">%d contactos</item>
+    </plurals>
+    <string name="empty_contacts">Todavía no hay contactos</string>
+    <string name="receiver_remote_empty_contacts_sub">Cuando el colector tenga permiso de contactos, van a aparecer acá.</string>
+    <string name="contacts_search_hint">Buscar por nombre o número</string>
+    <string name="contacts_filtered_count">%1$d de %2$d contactos</string>
+    <string name="title_context">Estado del dispositivo</string>
+    <plurals name="receiver_context_qty">
+        <item quantity="one">%d registro</item>
+        <item quantity="other">%d registros</item>
+    </plurals>
+    <string name="empty_context">Todavía no hay registros de estado</string>
+    <string name="receiver_remote_empty_context_sub">El colector guarda batería y red en cada captura.</string>
+    <string name="battery_format">Batería %1$d%%</string>
+    <string name="battery_unknown">Batería sin dato</string>
+    <string name="state_charging">cargando</string>
+    <string name="state_not_charging">descargando</string>
+    <string name="transport_wifi">WiFi</string>
+    <string name="transport_cellular">Datos móviles</string>
+    <string name="transport_ethernet">Ethernet</string>
+    <string name="transport_vpn">VPN</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_other">Otra red</string>
+    <string name="transport_none">Sin conexión</string>
+    <string name="context_ssid_format">%1$s "%2$s"</string>
+    <string name="context_ip_format">IP %1$s</string>
+    <string name="context_no_network">Sin red</string>
 </resources>

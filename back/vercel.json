@@ -15,6 +15,22 @@
     {
       "source": "/api/devices/:id/config",
       "destination": "/api/devices/index.js?__device_id=:id&__resource=config"
+    },
+    {
+      "source": "/api/devices/:id/usage",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=usage"
+    },
+    {
+      "source": "/api/devices/:id/calls",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=calls"
+    },
+    {
+      "source": "/api/devices/:id/context",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=context"
+    },
+    {
+      "source": "/api/devices/:id/contacts",
+      "destination": "/api/devices/index.js?__device_id=:id&__resource=contacts"
     }
   ]
 }

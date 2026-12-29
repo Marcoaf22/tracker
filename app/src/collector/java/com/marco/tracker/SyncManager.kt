@@ -27,6 +27,24 @@ object SyncManager {
         val skipped: Boolean = false
     )
 
+    private data class Batch(
+        val locations: List<Pair<Long, LocationRecord>>,
+        val notifications: List<Pair<Long, NotificationRow>>,
+        val usage: List<Pair<Long, UsageEventRow>>,
+        val context: List<Pair<Long, DeviceContextRow>>,
+        val calls: List<Pair<Long, CallLogRow>>,
+        val contacts: List<ContactRow>?,
+        val contactsHash: String?
+    ) {
+        fun isEmpty(): Boolean =
+            locations.isEmpty() &&
+                notifications.isEmpty() &&
+                usage.isEmpty() &&
+                context.isEmpty() &&
+                calls.isEmpty() &&
+                contacts == null
+    }
+
     fun syncNow(context: Context): Result {
         val app = context.applicationContext
         val settings = SyncSettingsStore.load(app)
@@ -52,9 +70,24 @@ object SyncManager {
             for (round in 0 until MAX_BATCHES) {
                 val locations = db.pendingLocations(BATCH_LIMIT)
                 val notifications = db.pendingNotifications(BATCH_LIMIT)
-                if (locations.isEmpty() && notifications.isEmpty()) {
+                val usage = db.pendingUsage(BATCH_LIMIT)
+                val context = db.pendingContext(BATCH_LIMIT)
+                val calls = db.pendingCalls(BATCH_LIMIT)
+                val contactsDirty = SyncSettingsStore.contactsDirty(app)
+                val contacts = if (contactsDirty) db.allContacts() else null
+                val contactsHash = if (contactsDirty) SyncSettingsStore.contactsHash(app) else null
+                val batch = Batch(
+                    locations,
+                    notifications,
+                    usage,
+                    context,
+                    calls,
+                    contacts,
+                    contactsHash
+                )
+                if (batch.isEmpty()) {
                     if (SyncSettingsStore.needsDeviceRegistration(app, settings.deviceName)) {
-                        val (code, body) = postBatch(settings, deviceId, locations, notifications)
+                        val (code, body) = postBatch(settings, deviceId, batch)
                         if (code !in 200..299) {
                             val message = httpError(code)
                             SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
@@ -75,11 +108,18 @@ object SyncManager {
                     return Result(true, totalLocations, totalNotifications)
                 }
 
-                val (code, body) = postBatch(settings, deviceId, locations, notifications)
+                val (code, body) = postBatch(settings, deviceId, batch)
                 if (code !in 200..299) {
                     val message = httpError(code)
                     SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
                     Log.w(TAG, "Sync fallo: $message")
+                    return Result(false, totalLocations, totalNotifications, message)
+                }
+
+                if (!isAcknowledged(body, batch)) {
+                    val message = "El backend no confirmo los datos nuevos"
+                    SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
+                    Log.w(TAG, "Sync sin confirmacion: $message")
                     return Result(false, totalLocations, totalNotifications, message)
                 }
 
@@ -88,6 +128,10 @@ object SyncManager {
                 val syncedAt = System.currentTimeMillis()
                 db.markLocationsSynced(locations.map { it.first }, syncedAt)
                 db.markNotificationsSynced(notifications.map { it.first }, syncedAt)
+                db.markUsageSynced(usage.map { it.first })
+                db.markContextSynced(context.map { it.first })
+                db.markCallsSynced(calls.map { it.first })
+                clearContactsDirtyIfUnchanged(app, contacts != null, contactsHash)
                 totalLocations += locations.size
                 totalNotifications += notifications.size
             }
@@ -260,11 +304,41 @@ object SyncManager {
         }
     }
 
+    private fun isAcknowledged(body: String?, batch: Batch): Boolean {
+        val needsUsage = batch.usage.isNotEmpty()
+        val needsContext = batch.context.isNotEmpty()
+        val needsCalls = batch.calls.isNotEmpty()
+        val needsContacts = batch.contacts != null
+        if (!needsUsage && !needsContext && !needsCalls && !needsContacts) return true
+        if (body.isNullOrBlank()) return false
+        return try {
+            val root = JSONObject(body)
+            val received = root.optJSONObject("received") ?: return false
+            val inserted = root.optJSONObject("inserted") ?: return false
+            (!needsUsage || (received.has("usage") && inserted.has("usage"))) &&
+                (!needsContext || (received.has("context") && inserted.has("context"))) &&
+                (!needsCalls || (received.has("calls") && inserted.has("calls"))) &&
+                (!needsContacts || (received.has("contacts") && inserted.has("contacts")))
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    private fun clearContactsDirtyIfUnchanged(
+        app: Context,
+        contactsSent: Boolean,
+        sentHash: String?
+    ) {
+        if (!contactsSent) return
+        if (SyncSettingsStore.contactsHash(app) == sentHash) {
+            SyncSettingsStore.setContactsDirty(app, false)
+        }
+    }
+
     private fun postBatch(
         settings: SyncSettings,
         deviceId: String,
-        locations: List<Pair<Long, LocationRecord>>,
-        notifications: List<Pair<Long, NotificationRow>>
+        batch: Batch
     ): Pair<Int, String?> {
         val root = JSONObject()
         root.put("device_id", deviceId)
@@ -273,7 +347,7 @@ object SyncManager {
         root.put("sent_at", System.currentTimeMillis())
 
         val locationsArray = JSONArray()
-        locations.forEach { (id, row) ->
+        batch.locations.forEach { (id, row) ->
             locationsArray.put(JSONObject().apply {
                 put("id", id)
                 put("ts", row.ts)
@@ -288,7 +362,7 @@ object SyncManager {
         root.put("locations", locationsArray)
 
         val notificationsArray = JSONArray()
-        notifications.forEach { (id, row) ->
+        batch.notifications.forEach { (id, row) ->
             notificationsArray.put(JSONObject().apply {
                 put("id", id)
                 put("key", row.key)
@@ -306,6 +380,58 @@ object SyncManager {
             })
         }
         root.put("notifications", notificationsArray)
+
+        val usageArray = JSONArray()
+        batch.usage.forEach { (id, row) ->
+            usageArray.put(JSONObject().apply {
+                put("id", id)
+                put("ts", row.ts)
+                put("type", row.type)
+                put("package", row.packageName)
+                put("app_label", row.appLabel ?: JSONObject.NULL)
+                put("class_name", row.className ?: JSONObject.NULL)
+            })
+        }
+        root.put("usage", usageArray)
+
+        val contextArray = JSONArray()
+        batch.context.forEach { (id, row) ->
+            contextArray.put(JSONObject().apply {
+                put("id", id)
+                put("ts", row.ts)
+                put("battery_pct", row.batteryPct ?: JSONObject.NULL)
+                put("charging", row.charging)
+                put("transport", row.transport ?: JSONObject.NULL)
+                put("ssid", row.ssid ?: JSONObject.NULL)
+                put("bssid", row.bssid ?: JSONObject.NULL)
+            })
+        }
+        root.put("context", contextArray)
+
+        val callsArray = JSONArray()
+        batch.calls.forEach { (id, row) ->
+            callsArray.put(JSONObject().apply {
+                put("id", id)
+                put("ts", row.ts)
+                put("number", row.number)
+                put("cached_name", row.cachedName ?: JSONObject.NULL)
+                put("type", row.type)
+                put("duration_s", row.durationSeconds)
+            })
+        }
+        root.put("calls", callsArray)
+
+        if (batch.contacts != null) {
+            root.put("contacts_snapshot_id", UUID.randomUUID().toString())
+            val contactsArray = JSONArray()
+            batch.contacts.forEach { row ->
+                contactsArray.put(JSONObject().apply {
+                    put("phone", row.phone)
+                    put("display_name", row.displayName)
+                })
+            }
+            root.put("contacts", contactsArray)
+        }
 
         val bytes = root.toString().toByteArray(Charsets.UTF_8)
         val connection = URL(SyncSettingsStore.ingestUrl(settings.baseUrl))

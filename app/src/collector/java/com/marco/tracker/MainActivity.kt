@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,6 +25,8 @@ class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var notificationWarning: TextView
+    private lateinit var usageWarning: TextView
+    private lateinit var callContactsWarning: TextView
     private lateinit var locationsCount: TextView
     private lateinit var notificationsCount: TextView
     private lateinit var photosCount: TextView
@@ -36,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var syncNowButton: TextView
     private var syncInProgress = false
     private var cameraPermissionRequested = false
+    private var callContactsRequested = false
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val syncTimeFormat = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
@@ -51,6 +55,12 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         statusText = findViewById(R.id.statusText)
         notificationWarning = findViewById(R.id.notificationWarning)
+        usageWarning = findViewById(R.id.usageWarning)
+        callContactsWarning = findViewById(R.id.callContactsWarning)
+        usageWarning.setOnClickListener {
+            openSettingsSafe(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+        callContactsWarning.setOnClickListener { requestCallContactsPermissions(force = true) }
         locationsCount = findViewById(R.id.locationsCount)
         notificationsCount = findViewById(R.id.notificationsCount)
         photosCount = findViewById(R.id.photosCount)
@@ -77,6 +87,7 @@ class MainActivity : Activity() {
         syncNowButton.setOnClickListener { syncNow() }
 
         ensureCollectorPermissions()
+        if (hasLocationPermission()) requestCallContactsPermissions()
         exportAsync()
     }
 
@@ -96,12 +107,26 @@ class MainActivity : Activity() {
             updateCountdowns()
             return
         }
+        if (requestCode == REQUEST_CALL_CONTACTS) {
+            val callsOk = CallLogCollector.hasPermission(this)
+            val contactsOk = ContactsCollector.hasPermission(this)
+            if (!callsOk && !contactsOk &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG) &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)
+            ) {
+                openAppDetailsSettings()
+            }
+            renderPermissionWarnings()
+            refreshUi()
+            return
+        }
         if (requestCode != REQUEST_PERMISSIONS) return
         if (hasLocationPermission()) {
             startTrackerService()
         } else {
             Toast.makeText(this, R.string.permission_location_required, Toast.LENGTH_LONG).show()
         }
+        requestCallContactsPermissions()
         reconcilePhotoService()
         refreshUi()
     }
@@ -249,6 +274,7 @@ class MainActivity : Activity() {
             else -> getString(R.string.status_stopped)
         }
         renderNotificationWarning(NotificationCaptureStatus.check(this))
+        renderPermissionWarnings()
         val appContext = applicationContext
         val timeFormat = this.timeFormat
         val syncTimeFormat = this.syncTimeFormat
@@ -324,6 +350,38 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderPermissionWarnings() {
+        usageWarning.visibility =
+            if (UsageStatsCollector.hasAccess(this)) View.GONE else View.VISIBLE
+        val callsOk = CallLogCollector.hasPermission(this)
+        val contactsOk = ContactsCollector.hasPermission(this)
+        callContactsWarning.visibility =
+            if (callsOk && contactsOk) View.GONE else View.VISIBLE
+    }
+
+    private fun requestCallContactsPermissions(force: Boolean = false) {
+        if (callContactsRequested && !force) return
+        val needed = ArrayList<String>()
+        if (!CallLogCollector.hasPermission(this)) needed.add(Manifest.permission.READ_CALL_LOG)
+        if (!ContactsCollector.hasPermission(this)) needed.add(Manifest.permission.READ_CONTACTS)
+        if (needed.isEmpty()) return
+        callContactsRequested = true
+        requestPermissions(needed.toTypedArray(), REQUEST_CALL_CONTACTS)
+    }
+
+    private fun openAppDetailsSettings() {
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null)
+                )
+            )
+        } catch (t: Throwable) {
+            openSettingsSafe(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
     private fun openSettingsSafe(intent: Intent) {
         try {
             startActivity(intent)
@@ -392,5 +450,6 @@ class MainActivity : Activity() {
         const val TAG = "MainActivity"
         private const val REQUEST_PERMISSIONS = 1001
         private const val REQUEST_CAMERA = 1002
+        private const val REQUEST_CALL_CONTACTS = 1003
     }
 }

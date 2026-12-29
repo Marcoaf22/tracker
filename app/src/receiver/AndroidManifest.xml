@@ -37,6 +37,22 @@
             android:exported="false" />
 
         <activity
+            android:name=".RemoteUsageActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RemoteCallsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RemoteContactsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".RemoteContextActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".RemoteMapActivity"
             android:exported="false" />
 

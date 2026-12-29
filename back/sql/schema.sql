@@ -68,8 +68,70 @@ create table if not exists public.photos (
   primary key (device_id, id)
 );
 
+create table if not exists public.usage_events (
+  device_id text not null,
+  id bigint not null,
+  ts bigint,
+  type text,
+  package_name text,
+  app_label text,
+  class_name text,
+  received_at bigint not null,
+  payload jsonb not null,
+  primary key (device_id, id)
+);
+
+create table if not exists public.device_context (
+  device_id text not null,
+  id bigint not null,
+  ts bigint,
+  battery_pct integer,
+  charging boolean not null default false,
+  transport text,
+  ssid text,
+  bssid text,
+  public_ip text,
+  received_at bigint not null,
+  payload jsonb not null,
+  primary key (device_id, id)
+);
+
+create table if not exists public.call_logs (
+  device_id text not null,
+  id bigint not null,
+  ts bigint,
+  number text,
+  cached_name text,
+  type text,
+  duration_s integer,
+  received_at bigint not null,
+  payload jsonb not null,
+  primary key (device_id, id)
+);
+
+create table if not exists public.contacts (
+  device_id text not null,
+  phone text not null,
+  display_name text,
+  snapshot_id text not null,
+  received_at bigint not null,
+  primary key (device_id, phone)
+);
+
 create index if not exists locations_device_ts_idx
   on public.locations (device_id, ts desc nulls last, id desc);
+
+create index if not exists usage_events_device_ts_idx
+  on public.usage_events (device_id, ts desc nulls last, id desc);
+
+create index if not exists device_context_device_ts_idx
+  on public.device_context (device_id, ts desc nulls last, id desc);
+
+create index if not exists call_logs_device_ts_idx
+  on public.call_logs (device_id, ts desc nulls last, id desc);
+
+create index if not exists contacts_device_name_idx
+  on public.contacts (device_id, display_name);
 
 create index if not exists notifications_device_post_idx
   on public.notifications (device_id, post_time desc nulls last, id desc);
@@ -81,10 +143,14 @@ alter table public.devices enable row level security;
 alter table public.locations enable row level security;
 alter table public.notifications enable row level security;
 alter table public.photos enable row level security;
+alter table public.usage_events enable row level security;
+alter table public.device_context enable row level security;
+alter table public.call_logs enable row level security;
+alter table public.contacts enable row level security;
 
-revoke all on public.devices, public.locations, public.notifications, public.photos from anon, authenticated;
+revoke all on public.devices, public.locations, public.notifications, public.photos, public.usage_events, public.device_context, public.call_logs, public.contacts from anon, authenticated;
 
-grant all on public.devices, public.locations, public.notifications, public.photos to service_role;
+grant all on public.devices, public.locations, public.notifications, public.photos, public.usage_events, public.device_context, public.call_logs, public.contacts to service_role;
 
 insert into storage.buckets (id, name, public)
 values ('photos', 'photos', false)

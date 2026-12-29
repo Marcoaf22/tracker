@@ -178,6 +178,126 @@ object RemoteApi {
         return RemoteResult.Success(rows)
     }
 
+    fun loadUsage(context: Context, deviceId: String): RemoteResult<List<UsageEventRow>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/usage"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("usage")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<UsageEventRow>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optLong("id", 0L)
+            rows.add(
+                UsageEventRow(
+                    id = id,
+                    ts = obj.optLong("ts", 0L),
+                    type = optionalString(obj, "type") ?: "",
+                    packageName = optionalString(obj, "package") ?: "",
+                    appLabel = optionalString(obj, "app_label"),
+                    className = optionalString(obj, "class_name")
+                )
+            )
+        }
+        return RemoteResult.Success(rows.sortedBy { it.ts })
+    }
+
+    fun loadCalls(context: Context, deviceId: String): RemoteResult<List<CallLogRow>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/calls"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("calls")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<CallLogRow>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            rows.add(
+                CallLogRow(
+                    id = obj.optLong("id", 0L),
+                    ts = obj.optLong("ts", 0L),
+                    number = optionalString(obj, "number") ?: "",
+                    cachedName = optionalString(obj, "cached_name"),
+                    type = optionalString(obj, "type") ?: "other",
+                    durationSeconds = obj.optInt("duration_s", 0)
+                )
+            )
+        }
+        return RemoteResult.Success(rows)
+    }
+
+    fun loadContacts(context: Context, deviceId: String): RemoteResult<List<ContactRow>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/contacts"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("contacts")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<ContactRow>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val phone = optionalString(obj, "phone") ?: continue
+            rows.add(
+                ContactRow(
+                    phone = phone,
+                    displayName = optionalString(obj, "display_name") ?: phone
+                )
+            )
+        }
+        return RemoteResult.Success(rows)
+    }
+
+    fun loadContext(context: Context, deviceId: String): RemoteResult<List<DeviceContextRow>> {
+        val config = when (val result = config(context)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val url = SyncSettingsStore.devicesUrl(config.baseUrl) +
+            "/" + Uri.encode(deviceId) + "/context"
+        val json = when (val result = requestJson(context, url, config)) {
+            is RemoteResult.Success -> result.value
+            is RemoteResult.Error -> return result
+        }
+        val array = json.optJSONArray("context")
+            ?: return RemoteResult.Error(context.getString(R.string.remote_error_invalid_response))
+        val rows = ArrayList<DeviceContextRow>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            rows.add(
+                DeviceContextRow(
+                    id = obj.optLong("id", 0L),
+                    ts = obj.optLong("ts", 0L),
+                    batteryPct = if (obj.isNull("battery_pct")) null else obj.optInt("battery_pct"),
+                    charging = obj.optBoolean("charging", false),
+                    transport = optionalString(obj, "transport"),
+                    ssid = optionalString(obj, "ssid"),
+                    bssid = optionalString(obj, "bssid"),
+                    publicIp = optionalString(obj, "public_ip")
+                )
+            )
+        }
+        return RemoteResult.Success(rows)
+    }
+
     fun loadDeviceConfig(context: Context, deviceId: String): RemoteResult<RemotePhotoConfig> {
         val config = when (val result = config(context)) {
             is RemoteResult.Success -> result.value

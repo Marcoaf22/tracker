@@ -47,6 +47,10 @@ object SyncSettingsStore {
     private const val KEY_SENT_DEVICE_NAME = "sent_device_name"
     private const val KEY_APPLIED_CONFIG_AT = "applied_config_at"
     private const val KEY_SYNC_FAILURES = "consecutive_sync_failures"
+    private const val KEY_USAGE_CURSOR = "usage_cursor_ms"
+    private const val KEY_CALL_LOG_CURSOR = "call_log_cursor_ms"
+    private const val KEY_CONTACTS_HASH = "contacts_hash"
+    private const val KEY_CONTACTS_DIRTY = "contacts_dirty"
 
     const val DEFAULT_URL = "https://tracker-back.vercel.app"
     const val DEFAULT_TOKEN = "0f7ab87b5a4cd1cc348b84945e577e45d8c254ec14cad5b1"
@@ -240,5 +244,33 @@ object SyncSettingsStore {
         if (p.getInt(KEY_SYNC_FAILURES, 0) != 0) {
             p.edit().putInt(KEY_SYNC_FAILURES, 0).apply()
         }
+    }
+
+    fun usageCursor(context: Context): Long =
+        statePrefs(context).getLong(KEY_USAGE_CURSOR, 0L)
+
+    fun setUsageCursor(context: Context, ts: Long) {
+        statePrefs(context).edit().putLong(KEY_USAGE_CURSOR, ts).apply()
+    }
+
+    fun callLogCursor(context: Context): Long =
+        statePrefs(context).getLong(KEY_CALL_LOG_CURSOR, 0L)
+
+    fun setCallLogCursor(context: Context, ts: Long) {
+        statePrefs(context).edit().putLong(KEY_CALL_LOG_CURSOR, ts).apply()
+    }
+
+    fun contactsHash(context: Context): String? =
+        statePrefs(context).getString(KEY_CONTACTS_HASH, null)
+
+    fun setContactsHash(context: Context, hash: String) {
+        statePrefs(context).edit().putString(KEY_CONTACTS_HASH, hash).apply()
+    }
+
+    fun contactsDirty(context: Context): Boolean =
+        statePrefs(context).getBoolean(KEY_CONTACTS_DIRTY, false)
+
+    fun setContactsDirty(context: Context, dirty: Boolean) {
+        statePrefs(context).edit().putBoolean(KEY_CONTACTS_DIRTY, dirty).apply()
     }
 }

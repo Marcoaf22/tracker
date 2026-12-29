@@ -249,8 +249,110 @@ export function createDb(env = process.env) {
       await insertDevice(payload.device_id, payload.device_name, payload.received_at);
       const locationsInserted = await insertRows("locations", payload.locations);
       const notificationsInserted = await insertRows("notifications", payload.notifications);
+      const usageInserted = await insertRows("usage_events", payload.usage ?? []);
+      const contextInserted = await insertRows("device_context", payload.context ?? []);
+      const callsInserted = await insertRows("call_logs", payload.calls ?? []);
+      let contactsInserted = 0;
+      if (payload.contactsProvided) {
+        contactsInserted = await this.replaceDeviceContacts(
+          payload.device_id,
+          payload.contactsSnapshotId,
+          payload.contacts ?? []
+        );
+      }
       const config = await this.getDeviceConfig(payload.device_id);
-      return { locationsInserted, notificationsInserted, config };
+      return {
+        locationsInserted,
+        notificationsInserted,
+        usageInserted,
+        contextInserted,
+        callsInserted,
+        contactsInserted,
+        config,
+      };
+    },
+
+    async replaceDeviceContacts(deviceId, snapshotId, rows) {
+      if (rows.length > 0) {
+        const { error: upsertError } = await client
+          .from("contacts")
+          .upsert(rows, { onConflict: "device_id,phone" });
+        if (upsertError) throw dbError("contacts.upsert", upsertError);
+      }
+      const { error: deleteError } = await client
+        .from("contacts")
+        .delete()
+        .eq("device_id", deviceId)
+        .neq("snapshot_id", snapshotId);
+      if (deleteError) throw dbError("contacts.cleanup", deleteError);
+      return rows.length;
+    },
+
+    async deviceUsage(deviceId, limit) {
+      const { data, error } = await client
+        .from("usage_events")
+        .select("id, ts, type, package_name, app_label, class_name")
+        .eq("device_id", deviceId)
+        .order("ts", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
+        .limit(limit);
+      if (error) throw dbError("usage_events.select", error);
+      return (data ?? []).reverse().map((row) => ({
+        id: row.id,
+        ts: row.ts,
+        type: row.type,
+        package: row.package_name,
+        app_label: row.app_label,
+        class_name: row.class_name,
+      }));
+    },
+
+    async deviceCalls(deviceId, limit) {
+      const { data, error } = await client
+        .from("call_logs")
+        .select("id, ts, number, cached_name, type, duration_s")
+        .eq("device_id", deviceId)
+        .order("ts", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
+        .limit(limit);
+      if (error) throw dbError("call_logs.select", error);
+      return data ?? [];
+    },
+
+    async deviceContext(deviceId, limit) {
+      const { data, error } = await client
+        .from("device_context")
+        .select("id, ts, battery_pct, charging, transport, ssid, bssid, public_ip")
+        .eq("device_id", deviceId)
+        .order("ts", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
+        .limit(limit);
+      if (error) throw dbError("device_context.select", error);
+      return (data ?? []).map((row) => ({
+        id: row.id,
+        ts: row.ts,
+        battery_pct: row.battery_pct,
+        charging: Boolean(row.charging),
+        transport: row.transport,
+        ssid: row.ssid,
+        bssid: row.bssid,
+        public_ip: row.public_ip,
+      }));
+    },
+
+    async deviceContacts(deviceId, limit) {
+      const { data, error } = await client
+        .from("contacts")
+        .select("phone, display_name")
+        .eq("device_id", deviceId)
+        .order("display_name", { ascending: true, nullsFirst: false })
+        .order("phone", { ascending: true })
+        .limit(limit);
+      if (error) throw dbError("contacts.select", error);
+      return (data ?? []).map((row) => ({
+        phone: row.phone,
+        display_name: row.display_name,
+      }));
     },
 
     async insertPhoto(photo) {
