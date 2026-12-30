@@ -12,10 +12,18 @@ Auth: `Authorization: Bearer <API_KEY>` en todas las rutas salvo `/api/health`.
 - `GET /api/devices/{id}/locations?limit=N` — ubicaciones (default 5000, máx 10000).
 - `GET /api/devices/{id}/notifications?limit=N` — notificaciones (default 2000, máx 10000).
 - `GET /api/devices/{id}/photos?limit=N` — fotos con `signed_url` temporal (default 100, máx 500).
-- `GET /api/devices/{id}/usage?limit=N` — eventos de uso (default 5000, máx 10000, orden ascendente).
+- `GET /api/devices/{id}/usage?limit=N` — eventos de uso (default 5000, máx 10000).
 - `GET /api/devices/{id}/calls?limit=N` — historial de llamadas (default 2000, máx 10000, más nuevas primero).
 - `GET /api/devices/{id}/contacts?limit=N` — contactos del último snapshot (default 10000, máx 10000, alfabético).
 - `GET /api/devices/{id}/context?limit=N` — estado del dispositivo (batería, carga, red, SSID/BSSID, IP pública; default 500, máx 2000, más nuevos primero).
+
+Todos los recursos con fecha (`locations`, `notifications`, `photos`, `usage`, `calls`, `context`) devuelven más nuevos primero (`ts DESC, id DESC`; notificaciones por `post_time`) y aceptan:
+
+- `from=<epoch_ms>` (inclusive) y `to=<epoch_ms>` (exclusivo) — filtro por fecha; `post_time` en notificaciones.
+- `before_ts=<epoch_ms>&before_id=<id>` — cursor keyset para la página siguiente; si la última fila tiene `ts` null, `before_null=1&before_id=<id>`.
+- `has_more` en la respuesta indica si hay más filas; `limit` sigue siendo el tamaño de página.
+
+Parámetros inválidos devuelven `400` con `invalid_from`, `invalid_to`, `invalid_range`, `invalid_cursor` o `invalid_limit`. `contacts` no acepta filtros de fecha ni cursor.
 - `GET /api/devices/{id}/config` — config remota vigente (`capture_interval_minutes`, `sync_interval_minutes`, `photo_interval_minutes`, `photos_enabled`, `photo_camera`, `config_updated_at`).
 - `PUT /api/devices/{id}/config` — actualiza campos de config (valores `null` desactivan el override); bumpea `config_updated_at`.
 - `GET /api/health` — público.

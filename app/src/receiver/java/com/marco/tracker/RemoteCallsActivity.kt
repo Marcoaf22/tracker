@@ -22,8 +22,11 @@ class RemoteCallsActivity : Activity() {
     private lateinit var emptyView: View
     private lateinit var emptyTitle: TextView
     private lateinit var emptySubtitle: TextView
+    private lateinit var dateFilter: RemoteDateFilterBar
+    private lateinit var footer: RemoteLoadMoreFooter
+    private lateinit var pager: RemoteListPager<CallLogRow>
 
-    private var loading = false
+    private val rows = ArrayList<CallLogRow>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,48 +45,75 @@ class RemoteCallsActivity : Activity() {
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
         findViewById<TextView>(R.id.toolbarTitle).setText(R.string.title_calls)
         toolbarSubtitle.text = displayName
-        load(deviceId)
-    }
 
-    private fun load(deviceId: String) {
-        if (loading) return
-        loading = true
-        toolbarSubtitle.setText(R.string.count_loading)
-        val appContext = applicationContext
-        Thread {
-            val result = RemoteApi.loadCalls(appContext, deviceId)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                loading = false
-                when (result) {
-                    is RemoteResult.Success -> render(result.value)
-                    is RemoteResult.Error -> {
-                        toolbarSubtitle.setText(R.string.receiver_empty_error_title)
-                        listView.adapter = null
-                        emptyTitle.setText(R.string.receiver_empty_error_title)
-                        emptySubtitle.text = result.message
-                        emptyView.visibility = View.VISIBLE
-                    }
+        dateFilter = RemoteDateFilterBar(this, findViewById(R.id.dateFilterPanel))
+        footer = RemoteLoadMoreFooter(findViewById(R.id.loadMoreFooter)) { pager.loadMore() }
+        pager = RemoteListPager(
+            activity = this,
+            deviceId = deviceId,
+            load = RemoteApi::loadCalls,
+            onFirstLoading = {
+                rows.clear()
+                listView.adapter = null
+                emptyView.visibility = View.GONE
+                footer.hide()
+                toolbarSubtitle.setText(R.string.count_loading)
+            },
+            onFirstSuccess = { page ->
+                rows.clear()
+                rows.addAll(page.items)
+                if (rows.isEmpty()) {
+                    listView.adapter = null
+                    emptyTitle.setText(R.string.empty_calls)
+                    emptySubtitle.setText(
+                        if (dateFilter.isFiltered()) {
+                            R.string.remote_empty_filtered_calls_sub
+                        } else {
+                            R.string.receiver_remote_empty_calls_sub
+                        }
+                    )
+                    emptyView.visibility = View.VISIBLE
+                    footer.hide()
+                } else {
+                    emptyView.visibility = View.GONE
+                    listView.adapter = CallAdapter(rows)
+                    if (page.hasMore) footer.showReady() else footer.hide()
                 }
-            }
-        }.start()
+                updateCount()
+            },
+            onFirstError = { message ->
+                listView.adapter = null
+                toolbarSubtitle.setText(R.string.receiver_empty_error_title)
+                emptyTitle.setText(R.string.receiver_empty_error_title)
+                emptySubtitle.text = message
+                emptyView.visibility = View.VISIBLE
+                footer.hide()
+            },
+            onMoreLoading = { footer.showLoading() },
+            onMoreSuccess = { page ->
+                rows.addAll(page.items)
+                (listView.adapter as? CallAdapter)?.notifyDataSetChanged()
+                updateCount()
+                if (page.hasMore) footer.showReady() else footer.hide()
+            },
+            onMoreError = { message -> footer.showError(message) }
+        )
+        dateFilter.onChanged = { pager.reload(dateFilter.currentRange()) }
+        dateFilter.restore(savedInstanceState)
+        pager.reload(dateFilter.currentRange())
     }
 
-    private fun render(rows: List<CallLogRow>) {
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        dateFilter.save(outState)
+    }
+
+    private fun updateCount() {
         toolbarSubtitle.text = resources.getQuantityString(
             R.plurals.receiver_calls_qty,
             rows.size,
             rows.size
         )
-        if (rows.isEmpty()) {
-            listView.adapter = null
-            emptyTitle.setText(R.string.empty_calls)
-            emptySubtitle.setText(R.string.receiver_remote_empty_calls_sub)
-            emptyView.visibility = View.VISIBLE
-        } else {
-            emptyView.visibility = View.GONE
-            listView.adapter = CallAdapter(rows)
-        }
     }
 
     private fun typeLabel(type: String): Int = when (type) {

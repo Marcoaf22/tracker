@@ -183,6 +183,117 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(404, status)
         self.assertEqual("device_not_found", body["error"])
 
+    def test_pagination_cursor_and_date_filters(self):
+        def loc(row_id, ts):
+            return {
+                "id": row_id,
+                "ts": ts,
+                "lat": -34.6 - row_id * 0.001,
+                "lon": -58.4,
+                "accuracy": 10.0,
+                "altitude": None,
+                "speed": None,
+                "provider": "gps",
+            }
+
+        payload = sample_payload()
+        payload["locations"] = [
+            loc(1, 1000),
+            loc(2, 2000),
+            loc(3, 2000),
+            loc(4, 3000),
+            loc(5, None),
+        ]
+        payload["notifications"] = []
+        status, _ = self.request("POST", "/api/ingest", payload)
+        self.assertEqual(200, status)
+
+        status, body = self.request("GET", "/api/devices/device-1/locations?limit=2")
+        self.assertEqual(200, status)
+        self.assertTrue(body["has_more"])
+        self.assertEqual([4, 3], [row["id"] for row in body["locations"]])
+
+        status, body = self.request(
+            "GET",
+            "/api/devices/device-1/locations?limit=2&before_ts=2000&before_id=3",
+        )
+        self.assertEqual(200, status)
+        self.assertTrue(body["has_more"])
+        self.assertEqual([2, 1], [row["id"] for row in body["locations"]])
+
+        status, body = self.request(
+            "GET",
+            "/api/devices/device-1/locations?limit=2&before_ts=1000&before_id=1",
+        )
+        self.assertEqual(200, status)
+        self.assertFalse(body["has_more"])
+        self.assertEqual([5], [row["id"] for row in body["locations"]])
+
+        status, body = self.request(
+            "GET",
+            "/api/devices/device-1/locations?limit=2&before_ts=3000&before_id=4",
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([3, 2], [row["id"] for row in body["locations"]])
+
+        status, body = self.request("GET", "/api/devices/device-1/locations?limit=2&before_null=1&before_id=5")
+        self.assertEqual(200, status)
+        self.assertFalse(body["has_more"])
+        self.assertEqual(0, body["count"])
+
+        status, body = self.request(
+            "GET", "/api/devices/device-1/locations?from=2000&to=3000&limit=10"
+        )
+        self.assertEqual(200, status)
+        self.assertFalse(body["has_more"])
+        self.assertEqual([3, 2], [row["id"] for row in body["locations"]])
+
+        status, body = self.request("GET", "/api/devices/device-1/locations?from=3000&to=2000")
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_range", body["error"])
+
+        status, body = self.request("GET", "/api/devices/device-1/locations?from=abc")
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_from", body["error"])
+
+        status, body = self.request("GET", "/api/devices/device-1/locations?before_ts=1000")
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_cursor", body["error"])
+
+    def test_notifications_pagination_and_post_time_filter(self):
+        payload = sample_payload()
+        payload["locations"] = []
+        base = payload["notifications"][0]
+        items = []
+        for row_id, post_time in ((1, 100), (2, 200), (3, 200)):
+            item = dict(base)
+            item["id"] = row_id
+            item["post_time"] = post_time
+            item["title"] = f"n{row_id}"
+            items.append(item)
+        payload["notifications"] = items
+        status, _ = self.request("POST", "/api/ingest", payload)
+        self.assertEqual(200, status)
+
+        status, body = self.request("GET", "/api/devices/device-1/notifications?limit=2")
+        self.assertEqual(200, status)
+        self.assertTrue(body["has_more"])
+        self.assertEqual([3, 2], [row["id"] for row in body["notifications"]])
+
+        status, body = self.request(
+            "GET",
+            "/api/devices/device-1/notifications?limit=2&before_ts=200&before_id=2",
+        )
+        self.assertEqual(200, status)
+        self.assertFalse(body["has_more"])
+        self.assertEqual([1], [row["id"] for row in body["notifications"]])
+
+        status, body = self.request(
+            "GET", "/api/devices/device-1/notifications?from=100&to=200&limit=10"
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([1], [row["id"] for row in body["notifications"]])
+
     def test_connect_backfills_devices_from_legacy_tables(self):
         conn = sqlite3.connect(server.DB_PATH)
         conn.executescript(

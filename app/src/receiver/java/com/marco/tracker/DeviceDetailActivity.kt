@@ -95,8 +95,12 @@ class DeviceDetailActivity : Activity() {
         val targetId = deviceId
         Thread {
             val result = RemoteApi.loadDevices(appContext)
-            val contextResult = RemoteApi.loadContext(appContext, targetId)
-            val latestContext = (contextResult as? RemoteResult.Success)?.value?.firstOrNull()
+            val contextResult = RemoteApi.loadContext(
+                appContext,
+                targetId,
+                RemoteQuery(limit = 1)
+            )
+            val latestContext = (contextResult as? RemoteResult.Success)?.value?.items?.firstOrNull()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 loading = false

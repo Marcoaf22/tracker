@@ -114,6 +114,23 @@ function dbError(operation, error) {
   return wrapped;
 }
 
+function applyPageFilters(query, { tsColumn = "ts", from = null, to = null, cursor = null } = {}) {
+  if (from !== null) query = query.gte(tsColumn, from);
+  if (to !== null) query = query.lt(tsColumn, to);
+  if (cursor) {
+    if (cursor.nullTs) {
+      query = query.is(tsColumn, null).lt("id", cursor.id);
+    } else {
+      const ts = cursor.ts;
+      const id = cursor.id;
+      const conditions = [`${tsColumn}.lt.${ts}`, `and(${tsColumn}.eq.${ts},id.lt.${id})`];
+      if (from === null && to === null) conditions.push(`${tsColumn}.is.null`);
+      query = query.or(conditions.join(","));
+    }
+  }
+  return query;
+}
+
 export function createDb(env = process.env) {
   const config = resolveConfig(env);
   console.log(
@@ -192,6 +209,23 @@ export function createDb(env = process.env) {
       }
     }
     photosBucketReady = true;
+  }
+
+  async function fetchPage({ table, select, tsColumn, deviceId, options }) {
+    const { limit, from = null, to = null, cursor = null } = options;
+    let query = client
+      .from(table)
+      .select(select)
+      .eq("device_id", deviceId);
+    query = applyPageFilters(query, { tsColumn, from, to, cursor });
+    const { data, error } = await query
+      .order(tsColumn, { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(limit + 1);
+    if (error) throw dbError(`${table}.select`, error);
+    const rows = data ?? [];
+    const hasMore = rows.length > limit;
+    return { rows: hasMore ? rows.slice(0, limit) : rows, hasMore };
   }
 
   return {
@@ -288,56 +322,59 @@ export function createDb(env = process.env) {
       return rows.length;
     },
 
-    async deviceUsage(deviceId, limit) {
-      const { data, error } = await client
-        .from("usage_events")
-        .select("id, ts, type, package_name, app_label, class_name")
-        .eq("device_id", deviceId)
-        .order("ts", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("usage_events.select", error);
-      return (data ?? []).reverse().map((row) => ({
-        id: row.id,
-        ts: row.ts,
-        type: row.type,
-        package: row.package_name,
-        app_label: row.app_label,
-        class_name: row.class_name,
-      }));
+    async deviceUsage(deviceId, options) {
+      const { rows, hasMore } = await fetchPage({
+        table: "usage_events",
+        select: "id, ts, type, package_name, app_label, class_name",
+        tsColumn: "ts",
+        deviceId,
+        options,
+      });
+      return {
+        hasMore,
+        rows: rows.map((row) => ({
+          id: row.id,
+          ts: row.ts,
+          type: row.type,
+          package: row.package_name,
+          app_label: row.app_label,
+          class_name: row.class_name,
+        })),
+      };
     },
 
-    async deviceCalls(deviceId, limit) {
-      const { data, error } = await client
-        .from("call_logs")
-        .select("id, ts, number, cached_name, type, duration_s")
-        .eq("device_id", deviceId)
-        .order("ts", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("call_logs.select", error);
-      return data ?? [];
+    async deviceCalls(deviceId, options) {
+      const { rows, hasMore } = await fetchPage({
+        table: "call_logs",
+        select: "id, ts, number, cached_name, type, duration_s",
+        tsColumn: "ts",
+        deviceId,
+        options,
+      });
+      return { hasMore, rows };
     },
 
-    async deviceContext(deviceId, limit) {
-      const { data, error } = await client
-        .from("device_context")
-        .select("id, ts, battery_pct, charging, transport, ssid, bssid, public_ip")
-        .eq("device_id", deviceId)
-        .order("ts", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("device_context.select", error);
-      return (data ?? []).map((row) => ({
-        id: row.id,
-        ts: row.ts,
-        battery_pct: row.battery_pct,
-        charging: Boolean(row.charging),
-        transport: row.transport,
-        ssid: row.ssid,
-        bssid: row.bssid,
-        public_ip: row.public_ip,
-      }));
+    async deviceContext(deviceId, options) {
+      const { rows, hasMore } = await fetchPage({
+        table: "device_context",
+        select: "id, ts, battery_pct, charging, transport, ssid, bssid, public_ip",
+        tsColumn: "ts",
+        deviceId,
+        options,
+      });
+      return {
+        hasMore,
+        rows: rows.map((row) => ({
+          id: row.id,
+          ts: row.ts,
+          battery_pct: row.battery_pct,
+          charging: Boolean(row.charging),
+          transport: row.transport,
+          ssid: row.ssid,
+          bssid: row.bssid,
+          public_ip: row.public_ip,
+        })),
+      };
     },
 
     async deviceContacts(deviceId, limit) {
@@ -456,60 +493,56 @@ export function createDb(env = process.env) {
       return data !== null && data !== undefined;
     },
 
-    async deviceLocations(deviceId, limit) {
-      const { data, error } = await client
-        .from("locations")
-        .select("id, ts, lat, lon, accuracy, altitude, speed, provider")
-        .eq("device_id", deviceId)
-        .order("ts", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("locations.select", error);
-      return (data ?? []).reverse();
+    async deviceLocations(deviceId, options) {
+      return fetchPage({
+        table: "locations",
+        select: "id, ts, lat, lon, accuracy, altitude, speed, provider",
+        tsColumn: "ts",
+        deviceId,
+        options,
+      });
     },
 
-    async deviceNotifications(deviceId, limit) {
-      const { data, error } = await client
-        .from("notifications")
-        .select(
-          'id, "key", package_name, app_label, title, "text", big_text, text_lines, sub_text, category, post_time, logged_at, ongoing, received_at'
-        )
-        .eq("device_id", deviceId)
-        .order("post_time", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("notifications.select", error);
-      return (data ?? []).map((row) => ({
-        id: row.id,
-        key: row.key,
-        package: row.package_name,
-        app_label: row.app_label,
-        title: row.title,
-        text: row.text,
-        big_text: row.big_text,
-        text_lines: row.text_lines,
-        sub_text: row.sub_text,
-        category: row.category,
-        post_time: row.post_time,
-        logged_at: row.logged_at,
-        ongoing: Boolean(row.ongoing),
-        received_at: row.received_at,
-      }));
+    async deviceNotifications(deviceId, options) {
+      const { rows, hasMore } = await fetchPage({
+        table: "notifications",
+        select:
+          'id, "key", package_name, app_label, title, "text", big_text, text_lines, sub_text, category, post_time, logged_at, ongoing, received_at',
+        tsColumn: "post_time",
+        deviceId,
+        options,
+      });
+      return {
+        hasMore,
+        rows: rows.map((row) => ({
+          id: row.id,
+          key: row.key,
+          package: row.package_name,
+          app_label: row.app_label,
+          title: row.title,
+          text: row.text,
+          big_text: row.big_text,
+          text_lines: row.text_lines,
+          sub_text: row.sub_text,
+          category: row.category,
+          post_time: row.post_time,
+          logged_at: row.logged_at,
+          ongoing: Boolean(row.ongoing),
+          received_at: row.received_at,
+        })),
+      };
     },
 
-    async devicePhotos(deviceId, limit) {
-      const { data, error } = await client
-        .from("photos")
-        .select(
-          "id, ts, camera, storage_path, mime_type, width, height, size_bytes, received_at"
-        )
-        .eq("device_id", deviceId)
-        .order("ts", { ascending: false, nullsFirst: false })
-        .order("id", { ascending: false })
-        .limit(limit);
-      if (error) throw dbError("photos.select", error);
-      const rows = data ?? [];
-      if (rows.length === 0) return [];
+    async devicePhotos(deviceId, options) {
+      const { rows, hasMore } = await fetchPage({
+        table: "photos",
+        select:
+          "id, ts, camera, storage_path, mime_type, width, height, size_bytes, received_at",
+        tsColumn: "ts",
+        deviceId,
+        options,
+      });
+      if (rows.length === 0) return { hasMore: false, rows: [] };
       const paths = rows.map((row) => row.storage_path);
       const { data: signed, error: signError } = await client.storage
         .from(PHOTOS_BUCKET)
@@ -519,17 +552,20 @@ export function createDb(env = process.env) {
       for (const item of signed ?? []) {
         if (item?.path && item?.signedUrl) signedByPath.set(item.path, item.signedUrl);
       }
-      return rows.map((row) => ({
-        id: row.id,
-        ts: row.ts,
-        camera: row.camera,
-        mime_type: row.mime_type,
-        width: row.width,
-        height: row.height,
-        size_bytes: row.size_bytes,
-        received_at: row.received_at,
-        signed_url: signedByPath.get(row.storage_path) ?? null,
-      }));
+      return {
+        hasMore,
+        rows: rows.map((row) => ({
+          id: row.id,
+          ts: row.ts,
+          camera: row.camera,
+          mime_type: row.mime_type,
+          width: row.width,
+          height: row.height,
+          size_bytes: row.size_bytes,
+          received_at: row.received_at,
+          signed_url: signedByPath.get(row.storage_path) ?? null,
+        })),
+      };
     },
   };
 }

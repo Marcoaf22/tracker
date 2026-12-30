@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dateFilterPanel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/card"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <HorizontalScrollView
+            android:id="@+id/dateFilterScroll"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/dateChipTodo"
+                    style="@style/FilterChip"
+                    android:text="@string/filter_todo" />
+
+                <TextView
+                    android:id="@+id/dateChipToday"
+                    style="@style/FilterChip"
+                    android:text="@string/filter_today" />
+
+                <TextView
+                    android:id="@+id/dateChipYesterday"
+                    style="@style/FilterChip"
+                    android:text="@string/filter_yesterday" />
+
+                <TextView
+                    android:id="@+id/dateChipLast7"
+                    style="@style/FilterChip"
+                    android:text="@string/filter_last7" />
+
+                <TextView
+                    android:id="@+id/dateChipRange"
+                    style="@style/FilterChip"
+                    android:text="@string/filter_range" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <TextView
+            android:id="@+id/dateChipClear"
+            style="@style/FilterChip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="12dp"
+            android:text="@string/filter_clear"
+            android:textColor="@color/primary"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/stroke" />
+</LinearLayout>

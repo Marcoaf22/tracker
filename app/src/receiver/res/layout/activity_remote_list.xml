@@ -49,6 +49,8 @@
         </LinearLayout>
     </LinearLayout>
 
+    <include layout="@layout/view_date_range_filter" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -95,4 +97,6 @@
                 android:textSize="14sp" />
         </LinearLayout>
     </FrameLayout>
+
+    <include layout="@layout/view_load_more_footer" />
 </LinearLayout>

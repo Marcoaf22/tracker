@@ -286,19 +286,48 @@ def list_devices(conn):
     return {"ok": True, "devices": devices}
 
 
-def device_locations(conn, device_id, limit):
-    rows = conn.execute(
-        """
-        SELECT id, ts, lat, lon, accuracy, altitude, speed, provider
-        FROM (
-            SELECT id, ts, lat, lon, accuracy, altitude, speed, provider
-            FROM locations WHERE device_id = ?
-            ORDER BY ts DESC, id DESC LIMIT ?
-        )
-        ORDER BY ts ASC, id ASC
-        """,
-        (device_id, limit),
-    ).fetchall()
+def fetch_page(conn, table, ts_column, columns, device_id, options):
+    where = ["device_id = ?"]
+    params = [device_id]
+    if options["from"] is not None:
+        where.append(f"{ts_column} >= ?")
+        params.append(options["from"])
+    if options["to"] is not None:
+        where.append(f"{ts_column} < ?")
+        params.append(options["to"])
+    cursor = options["cursor"]
+    if cursor is not None:
+        if cursor["null_ts"]:
+            where.append(f"{ts_column} IS NULL")
+            where.append("id < ?")
+            params.append(cursor["id"])
+        else:
+            if options["from"] is None and options["to"] is None:
+                where.append(f"({ts_column} < ? OR ({ts_column} = ? AND id < ?) OR {ts_column} IS NULL)")
+            else:
+                where.append(f"({ts_column} < ? OR ({ts_column} = ? AND id < ?))")
+            params.extend([cursor["ts"], cursor["ts"], cursor["id"]])
+    limit = options["limit"]
+    params.append(limit + 1)
+    sql = (
+        f"SELECT {columns} FROM {table} WHERE "
+        + " AND ".join(where)
+        + f" ORDER BY {ts_column} DESC, id DESC LIMIT ?"
+    )
+    rows = conn.execute(sql, params).fetchall()
+    has_more = len(rows) > limit
+    return rows[:limit], has_more
+
+
+def device_locations(conn, device_id, options):
+    rows, has_more = fetch_page(
+        conn,
+        "locations",
+        "ts",
+        "id, ts, lat, lon, accuracy, altitude, speed, provider",
+        device_id,
+        options,
+    )
     locations = [
         {
             "id": row[0],
@@ -312,19 +341,25 @@ def device_locations(conn, device_id, limit):
         }
         for row in rows
     ]
-    return {"ok": True, "device_id": device_id, "count": len(locations), "locations": locations}
+    return {
+        "ok": True,
+        "device_id": device_id,
+        "count": len(locations),
+        "has_more": has_more,
+        "locations": locations,
+    }
 
 
-def device_notifications(conn, device_id, limit):
-    rows = conn.execute(
-        """
-        SELECT id, key, package_name, app_label, title, text, big_text, text_lines,
-               sub_text, category, post_time, logged_at, ongoing, received_at
-        FROM notifications WHERE device_id = ?
-        ORDER BY post_time DESC, id DESC LIMIT ?
-        """,
-        (device_id, limit),
-    ).fetchall()
+def device_notifications(conn, device_id, options):
+    rows, has_more = fetch_page(
+        conn,
+        "notifications",
+        "post_time",
+        "id, key, package_name, app_label, title, text, big_text, text_lines, "
+        "sub_text, category, post_time, logged_at, ongoing, received_at",
+        device_id,
+        options,
+    )
     notifications = [
         {
             "id": row[0],
@@ -348,6 +383,7 @@ def device_notifications(conn, device_id, limit):
         "ok": True,
         "device_id": device_id,
         "count": len(notifications),
+        "has_more": has_more,
         "notifications": notifications,
     }
 
@@ -387,6 +423,58 @@ def parse_limit(query, default):
     if value < 1 or value > MAX_LIMIT:
         return None
     return value
+
+
+def parse_optional_int(text):
+    if text is None:
+        return None
+    try:
+        value = int(text.strip())
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if value < -9223372036854775808 or value > 9223372036854775807:
+        return None
+    return value
+
+
+def parse_page_options(query, limit):
+    raw_from = query.get("from", [None])[0]
+    raw_to = query.get("to", [None])[0]
+    start = None
+    end = None
+    if raw_from is not None:
+        start = parse_optional_int(raw_from)
+        if start is None:
+            return None, "invalid_from"
+    if raw_to is not None:
+        end = parse_optional_int(raw_to)
+        if end is None:
+            return None, "invalid_to"
+    if start is not None and end is not None and start >= end:
+        return None, "invalid_range"
+    raw_before_ts = query.get("before_ts", [None])[0]
+    raw_before_id = query.get("before_id", [None])[0]
+    raw_before_null = query.get("before_null", [None])[0]
+    if raw_before_null is not None and raw_before_null not in ("0", "1"):
+        return None, "invalid_cursor"
+    cursor = None
+    if raw_before_ts is not None or raw_before_id is not None or raw_before_null is not None:
+        if raw_before_null == "1":
+            if raw_before_ts is not None:
+                return None, "invalid_cursor"
+            before_id = parse_optional_int(raw_before_id)
+            if before_id is None:
+                return None, "invalid_cursor"
+            cursor = {"null_ts": True, "id": before_id}
+        else:
+            if raw_before_null == "0":
+                return None, "invalid_cursor"
+            before_ts = parse_optional_int(raw_before_ts)
+            before_id = parse_optional_int(raw_before_id)
+            if before_ts is None or before_id is None:
+                return None, "invalid_cursor"
+            cursor = {"null_ts": False, "ts": before_ts, "id": before_id}
+    return {"limit": limit, "from": start, "to": end, "cursor": cursor}, None
 
 
 def is_authorized(headers):
@@ -450,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
             "notifications",
         ):
             device_id = parts[2]
-            query = parse_qs(parsed.query)
+            query = parse_qs(parsed.query, keep_blank_values=True)
             if parts[3] == "locations":
                 limit = parse_limit(query, DEFAULT_LOCATION_LIMIT)
             else:
@@ -458,15 +546,19 @@ class Handler(BaseHTTPRequestHandler):
             if limit is None:
                 self.send_json(400, {"ok": False, "error": "invalid_limit"})
                 return
+            options, error = parse_page_options(query, limit)
+            if error is not None:
+                self.send_json(400, {"ok": False, "error": error})
+                return
             conn = connect()
             try:
                 if not device_exists(conn, device_id):
                     self.send_json(404, {"ok": False, "error": "device_not_found"})
                     return
                 if parts[3] == "locations":
-                    payload = device_locations(conn, device_id, limit)
+                    payload = device_locations(conn, device_id, options)
                 else:
-                    payload = device_notifications(conn, device_id, limit)
+                    payload = device_notifications(conn, device_id, options)
                 self.send_json(200, payload)
             finally:
                 conn.close()

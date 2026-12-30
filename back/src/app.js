@@ -266,6 +266,53 @@ function parseLimit(raw, fallback) {
   return value;
 }
 
+function parseOptionalInt(raw) {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!/^[+-]?\d+$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+function parsePageOptions(searchParams) {
+  const fromRaw = searchParams.get("from");
+  const toRaw = searchParams.get("to");
+  let from = null;
+  let to = null;
+  if (fromRaw !== null) {
+    from = parseOptionalInt(fromRaw);
+    if (from === null) return { error: "invalid_from" };
+  }
+  if (toRaw !== null) {
+    to = parseOptionalInt(toRaw);
+    if (to === null) return { error: "invalid_to" };
+  }
+  if (from !== null && to !== null && from >= to) return { error: "invalid_range" };
+
+  const beforeTsRaw = searchParams.get("before_ts");
+  const beforeIdRaw = searchParams.get("before_id");
+  const beforeNullRaw = searchParams.get("before_null");
+  if (beforeNullRaw !== null && beforeNullRaw !== "0" && beforeNullRaw !== "1") {
+    return { error: "invalid_cursor" };
+  }
+  let cursor = null;
+  if (beforeTsRaw !== null || beforeIdRaw !== null || beforeNullRaw !== null) {
+    if (beforeNullRaw === "1") {
+      if (beforeTsRaw !== null) return { error: "invalid_cursor" };
+      const id = parseOptionalInt(beforeIdRaw);
+      if (id === null) return { error: "invalid_cursor" };
+      cursor = { nullTs: true, id };
+    } else {
+      if (beforeNullRaw === "0") return { error: "invalid_cursor" };
+      const ts = parseOptionalInt(beforeTsRaw);
+      const id = parseOptionalInt(beforeIdRaw);
+      if (ts === null || id === null) return { error: "invalid_cursor" };
+      cursor = { nullTs: false, ts, id };
+    }
+  }
+  return { from, to, cursor };
+}
+
 function checkAuth(headers, expected) {
   if (!expected) return { ok: false, reason: "api_key_env_missing" };
   const header = headers?.authorization ?? headers?.Authorization;
@@ -519,49 +566,65 @@ export function createApp({ db, token, now = () => Date.now() }) {
           sendJson(res, 400, { ok: false, error: "invalid_limit" });
           return;
         }
+        const pageOptions = { limit, from: null, to: null, cursor: null };
+        if (resource !== "contacts") {
+          const parsedPage = parsePageOptions(url.searchParams);
+          if (parsedPage.error) {
+            sendJson(res, 400, { ok: false, error: parsedPage.error });
+            return;
+          }
+          pageOptions.from = parsedPage.from;
+          pageOptions.to = parsedPage.to;
+          pageOptions.cursor = parsedPage.cursor;
+        }
         if (!(await db.deviceExists(deviceId))) {
           sendJson(res, 404, { ok: false, error: "device_not_found" });
           return;
         }
         if (resource === "locations") {
-          const locations = await db.deviceLocations(deviceId, limit);
+          const page = await db.deviceLocations(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: locations.length,
-            locations,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            locations: page.rows,
           });
         } else if (resource === "notifications") {
-          const notifications = await db.deviceNotifications(deviceId, limit);
+          const page = await db.deviceNotifications(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: notifications.length,
-            notifications,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            notifications: page.rows,
           });
         } else if (resource === "usage") {
-          const usage = await db.deviceUsage(deviceId, limit);
+          const page = await db.deviceUsage(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: usage.length,
-            usage,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            usage: page.rows,
           });
         } else if (resource === "calls") {
-          const calls = await db.deviceCalls(deviceId, limit);
+          const page = await db.deviceCalls(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: calls.length,
-            calls,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            calls: page.rows,
           });
         } else if (resource === "context") {
-          const context = await db.deviceContext(deviceId, limit);
+          const page = await db.deviceContext(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: context.length,
-            context,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            context: page.rows,
           });
         } else if (resource === "contacts") {
           const contacts = await db.deviceContacts(deviceId, limit);
@@ -572,12 +635,13 @@ export function createApp({ db, token, now = () => Date.now() }) {
             contacts,
           });
         } else {
-          const photos = await db.devicePhotos(deviceId, limit);
+          const page = await db.devicePhotos(deviceId, pageOptions);
           sendJson(res, 200, {
             ok: true,
             device_id: deviceId,
-            count: photos.length,
-            photos,
+            count: page.rows.length,
+            has_more: page.hasMore,
+            photos: page.rows,
           });
         }
         return;

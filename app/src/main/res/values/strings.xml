@@ -197,6 +197,16 @@
     <string name="remote_error_http">El servidor respondió HTTP %1$d</string>
     <string name="remote_error_connection">No se pudo conectar: %1$s</string>
     <string name="remote_error_invalid_response">El servidor devolvió una respuesta inválida</string>
+    <string name="remote_load_more">Cargar más</string>
+    <string name="remote_loading_more">Cargando…</string>
+    <string name="remote_load_more_retry">Reintentar</string>
+    <string name="remote_load_more_failed">No se pudo cargar más: %1$s</string>
+    <string name="remote_empty_filtered_locations_sub">No hay ubicaciones en este rango de fechas.</string>
+    <string name="remote_empty_filtered_notifications_sub">No hay notificaciones en este rango de fechas.</string>
+    <string name="remote_empty_filtered_photos_sub">No hay fotos en este rango de fechas.</string>
+    <string name="remote_empty_filtered_usage_sub">No hay eventos de uso en este rango de fechas.</string>
+    <string name="remote_empty_filtered_calls_sub">No hay llamadas en este rango de fechas.</string>
+    <string name="remote_empty_filtered_context_sub">No hay registros de estado en este rango de fechas.</string>
 
     <string name="photo_channel_name">Captura de fotos</string>
     <string name="photo_channel_description">Muestra cuándo Tracker toma fotos periódicas en baja calidad.</string>

@@ -24,8 +24,13 @@ class RemoteUsageActivity : Activity() {
     private lateinit var emptyView: View
     private lateinit var emptyTitle: TextView
     private lateinit var emptySubtitle: TextView
+    private lateinit var dateFilter: RemoteDateFilterBar
+    private lateinit var footer: RemoteLoadMoreFooter
+    private lateinit var pager: RemoteListPager<UsageEventRow>
 
-    private var loading = false
+    private val rows = ArrayList<UsageEventRow>()
+    private val timelineItems = ArrayList<TimelineItem>()
+    private var adapter: UsageAdapter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,35 +49,57 @@ class RemoteUsageActivity : Activity() {
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
         findViewById<TextView>(R.id.toolbarTitle).setText(R.string.title_usage)
         toolbarSubtitle.text = displayName
-        load(deviceId)
+
+        dateFilter = RemoteDateFilterBar(this, findViewById(R.id.dateFilterPanel))
+        footer = RemoteLoadMoreFooter(findViewById(R.id.loadMoreFooter)) { pager.loadMore() }
+        pager = RemoteListPager(
+            activity = this,
+            deviceId = deviceId,
+            load = RemoteApi::loadUsage,
+            onFirstLoading = {
+                rows.clear()
+                timelineItems.clear()
+                adapter = null
+                listView.adapter = null
+                emptyView.visibility = View.GONE
+                footer.hide()
+                toolbarSubtitle.setText(R.string.count_loading)
+            },
+            onFirstSuccess = { page ->
+                rows.clear()
+                rows.addAll(page.items)
+                updateTimeline(page.hasMore)
+            },
+            onFirstError = { message ->
+                adapter = null
+                listView.adapter = null
+                toolbarSubtitle.setText(R.string.receiver_empty_error_title)
+                emptyTitle.setText(R.string.receiver_empty_error_title)
+                emptySubtitle.text = message
+                emptyView.visibility = View.VISIBLE
+                footer.hide()
+            },
+            onMoreLoading = { footer.showLoading() },
+            onMoreSuccess = { page ->
+                rows.addAll(page.items)
+                updateTimeline(page.hasMore)
+            },
+            onMoreError = { message -> footer.showError(message) }
+        )
+        dateFilter.onChanged = { pager.reload(dateFilter.currentRange()) }
+        dateFilter.restore(savedInstanceState)
+        pager.reload(dateFilter.currentRange())
     }
 
-    private fun load(deviceId: String) {
-        if (loading) return
-        loading = true
-        toolbarSubtitle.setText(R.string.count_loading)
-        val appContext = applicationContext
-        Thread {
-            val result = RemoteApi.loadUsage(appContext, deviceId)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                loading = false
-                when (result) {
-                    is RemoteResult.Success -> render(result.value)
-                    is RemoteResult.Error -> {
-                        toolbarSubtitle.setText(R.string.receiver_empty_error_title)
-                        listView.adapter = null
-                        emptyTitle.setText(R.string.receiver_empty_error_title)
-                        emptySubtitle.text = result.message
-                        emptyView.visibility = View.VISIBLE
-                    }
-                }
-            }
-        }.start()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        dateFilter.save(outState)
     }
 
-    private fun render(events: List<UsageEventRow>) {
-        val items = buildItems(events)
+    private fun updateTimeline(hasMore: Boolean) {
+        val items = buildItems(rows)
+        timelineItems.clear()
+        timelineItems.addAll(items)
         val sessions = items.count { it is TimelineItem.Session }
         toolbarSubtitle.text = resources.getQuantityString(
             R.plurals.receiver_usage_sessions_qty,
@@ -81,13 +108,29 @@ class RemoteUsageActivity : Activity() {
         )
         val hasContent = items.any { it !is TimelineItem.Day }
         if (!hasContent) {
+            adapter = null
             listView.adapter = null
             emptyTitle.setText(R.string.empty_usage)
-            emptySubtitle.setText(R.string.receiver_remote_empty_usage_sub)
+            emptySubtitle.setText(
+                if (dateFilter.isFiltered()) {
+                    R.string.remote_empty_filtered_usage_sub
+                } else {
+                    R.string.receiver_remote_empty_usage_sub
+                }
+            )
             emptyView.visibility = View.VISIBLE
+            if (hasMore) footer.showReady() else footer.hide()
         } else {
             emptyView.visibility = View.GONE
-            listView.adapter = UsageAdapter(items)
+            val current = adapter
+            if (current == null) {
+                val created = UsageAdapter(timelineItems)
+                adapter = created
+                listView.adapter = created
+            } else {
+                current.notifyDataSetChanged()
+            }
+            if (hasMore) footer.showReady() else footer.hide()
         }
     }
 
@@ -216,7 +259,7 @@ class RemoteUsageActivity : Activity() {
     }
 
     private inner class UsageAdapter(
-        private val items: List<TimelineItem>
+        private val items: MutableList<TimelineItem>
     ) : BaseAdapter() {
 
         private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
