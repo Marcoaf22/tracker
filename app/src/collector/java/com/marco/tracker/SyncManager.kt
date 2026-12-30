@@ -1,7 +1,6 @@
 package com.marco.tracker
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -49,16 +48,20 @@ object SyncManager {
         val app = context.applicationContext
         val settings = SyncSettingsStore.load(app)
         if (!settings.enabled) {
+            TrackerLog.i(app, TAG, "Sync omitido: envio desactivado")
             return Result(false, 0, 0, "Envio desactivado", skipped = true)
         }
         if (settings.token.isBlank()) {
             val message = "Token requerido"
+            TrackerLog.w(app, TAG, "Sync omitido: token vacio")
             SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
             return Result(false, 0, 0, message)
         }
         if (!running.compareAndSet(false, true)) {
+            TrackerLog.i(app, TAG, "Sync omitido: ya hay una sincronizacion en curso")
             return Result(false, 0, 0, "Sincronizacion en curso", skipped = true)
         }
+        TrackerLog.i(app, TAG, "Sync iniciado")
         var totalLocations = 0
         var totalNotifications = 0
         try {
@@ -91,7 +94,7 @@ object SyncManager {
                         if (code !in 200..299) {
                             val message = httpError(code)
                             SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
-                            Log.w(TAG, "Registro de dispositivo fallo: $message")
+                            TrackerLog.w(app, TAG, "Registro de dispositivo fallo: $message")
                             return Result(false, totalLocations, totalNotifications, message)
                         }
                         SyncSettingsStore.markDeviceRegistered(app, settings.deviceName)
@@ -101,7 +104,8 @@ object SyncManager {
                     uploadPendingPhotos(app, db, settings, deviceId)
                     val now = System.currentTimeMillis()
                     SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
-                    Log.i(
+                    TrackerLog.i(
+                        app,
                         TAG,
                         "Sync OK locations=$totalLocations notifications=$totalNotifications"
                     )
@@ -112,14 +116,14 @@ object SyncManager {
                 if (code !in 200..299) {
                     val message = httpError(code)
                     SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
-                    Log.w(TAG, "Sync fallo: $message")
+                    TrackerLog.w(app, TAG, "Sync fallo: $message")
                     return Result(false, totalLocations, totalNotifications, message)
                 }
 
                 if (!isAcknowledged(body, batch)) {
                     val message = "El backend no confirmo los datos nuevos"
                     SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
-                    Log.w(TAG, "Sync sin confirmacion: $message")
+                    TrackerLog.w(app, TAG, "Sync sin confirmacion: $message")
                     return Result(false, totalLocations, totalNotifications, message)
                 }
 
@@ -139,7 +143,8 @@ object SyncManager {
             uploadPendingPhotos(app, db, settings, deviceId)
             val now = System.currentTimeMillis()
             SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
-            Log.i(
+            TrackerLog.i(
+                app,
                 TAG,
                 "Sync OK (limite de lotes) locations=$totalLocations notifications=$totalNotifications"
             )
@@ -147,7 +152,7 @@ object SyncManager {
         } catch (t: Throwable) {
             val message = (t.message ?: t.javaClass.simpleName).take(160)
             SyncSettingsStore.recordError(app, message, System.currentTimeMillis())
-            Log.w(TAG, "Sync error: ${t.javaClass.simpleName}: $message")
+            TrackerLog.w(app, TAG, "Sync error: ${t.javaClass.simpleName}: $message")
             return Result(false, totalLocations, totalNotifications, message)
         } finally {
             running.set(false)
@@ -170,22 +175,22 @@ object SyncManager {
             val bytes = try {
                 file.readBytes()
             } catch (t: Throwable) {
-                Log.w(TAG, "No se pudo leer foto id=${photo.id}: ${t.message}")
+                TrackerLog.w(app, TAG, "No se pudo leer foto id=${photo.id}: ${t.message}")
                 continue
             }
             val code = try {
                 postPhoto(settings, deviceId, photo, bytes)
             } catch (t: Throwable) {
-                Log.w(TAG, "Error subiendo foto id=${photo.id}: ${t.message}")
+                TrackerLog.w(app, TAG, "Error subiendo foto id=${photo.id}: ${t.message}")
                 break
             }
             if (code in 200..299) {
                 val now = System.currentTimeMillis()
                 db.markPhotoSynced(photo.id, now)
                 file.delete()
-                Log.i(TAG, "Foto subida y eliminada local id=${photo.id} (${bytes.size / 1024}KB)")
+                TrackerLog.i(app, TAG, "Foto subida y eliminada local id=${photo.id} (${bytes.size / 1024}KB)")
             } else {
-                Log.w(TAG, "Upload foto id=${photo.id} fallo: HTTP $code")
+                TrackerLog.w(app, TAG, "Upload foto id=${photo.id} fallo: HTTP $code")
                 if (code == HttpURLConnection.HTTP_UNAUTHORIZED) break
             }
         }
@@ -288,19 +293,21 @@ object SyncManager {
             SyncScheduler.reschedule(app)
             val photoStarted = PhotoCaptureService.syncState(app, refresh = true)
             if (updated.photosEnabled && !PhotoCaptureService.hasCameraPermission(app)) {
-                Log.w(TAG, "Fotos activas pero falta permiso CAMERA; se pedira al abrir la app")
+                TrackerLog.w(app, TAG, "Fotos activas pero falta permiso CAMERA; se pedira al abrir la app")
             } else if (updated.photosEnabled && !photoStarted) {
-                Log.w(
+                TrackerLog.w(
+                    app,
                     TAG,
                     "Fotos activas pero PhotoCaptureService no pudo iniciarse; se reintentara al abrir la app"
                 )
             }
-            Log.i(
+            TrackerLog.i(
+                app,
                 TAG,
                 "Config remota aplicada updatedAt=$updatedAt loc=${updated.captureIntervalMinutes}m sync=${updated.syncIntervalMinutes}m photo=${updated.photoIntervalMinutes}m enabled=${updated.photosEnabled}"
             )
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo aplicar config remota: ${t.message}")
+            TrackerLog.w(app, TAG, "No se pudo aplicar config remota: ${t.message}")
         }
     }
 

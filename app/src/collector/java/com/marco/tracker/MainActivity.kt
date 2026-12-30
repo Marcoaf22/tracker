@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Log
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -84,8 +83,12 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.settingsButton).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        findViewById<View>(R.id.logsButton).setOnClickListener {
+            startActivity(Intent(this, LogsActivity::class.java))
+        }
         syncNowButton.setOnClickListener { syncNow() }
 
+        TrackerLog.i(this, TAG, "MainActivity.onCreate pid=${android.os.Process.myPid()}")
         ensureCollectorPermissions()
         if (hasLocationPermission()) requestCallContactsPermissions()
         exportAsync()
@@ -97,6 +100,11 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        TrackerLog.i(
+            this,
+            TAG,
+            "onRequestPermissionsResult requestCode=$requestCode permisos=${permissions.joinToString()} resultados=${grantResults.joinToString()}"
+        )
         if (requestCode == REQUEST_CAMERA) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 reconcilePhotoService()
@@ -133,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        TrackerLog.i(this, TAG, "onResume estado: ${TrackerLog.snapshot(this)}")
         reconcilePhotoService()
         refreshUi()
         updateCountdowns()
@@ -155,7 +164,7 @@ class MainActivity : Activity() {
         }
         if (!PhotoCaptureService.isRunning) {
             if (!PhotoCaptureService.syncState(this)) {
-                Log.w(TAG, "No se pudo iniciar PhotoCaptureService al abrir la app")
+                TrackerLog.w(this, TAG, "No se pudo iniciar PhotoCaptureService al abrir la app")
             }
         }
     }
@@ -227,6 +236,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            TrackerLog.w(this, TAG, "POST_NOTIFICATIONS no concedido; se vuelve a solicitar")
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         val settings = SyncSettingsStore.load(this)
@@ -253,9 +263,10 @@ class MainActivity : Activity() {
     private fun startTrackerService() {
         if (!hasLocationPermission()) return
         try {
+            TrackerLog.i(this, TAG, "Solicitando inicio de TrackerService")
             startForegroundService(Intent(this, TrackerService::class.java))
         } catch (t: Throwable) {
-            Log.e(TAG, "No se pudo iniciar TrackerService: ${t.message}", t)
+            TrackerLog.e(this, TAG, "No se pudo iniciar TrackerService: ${t.message}", t)
             Toast.makeText(this, R.string.service_start_error, Toast.LENGTH_LONG).show()
         }
     }
@@ -386,7 +397,7 @@ class MainActivity : Activity() {
         try {
             startActivity(intent)
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo abrir Ajustes: ${t.message}")
+            TrackerLog.w(this, TAG, "No se pudo abrir Ajustes: ${t.message}")
             try {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
             } catch (_: Throwable) {
@@ -405,6 +416,11 @@ class MainActivity : Activity() {
         val appContext = applicationContext
         Thread {
             val result = SyncManager.syncNow(appContext)
+            TrackerLog.i(
+                appContext,
+                TAG,
+                "Sync manual resultado ok=${result.ok} skipped=${result.skipped} loc=${result.locations} notif=${result.notifications} error=${result.error ?: "-"}"
+            )
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 setSyncBusy(false)
@@ -438,7 +454,7 @@ class MainActivity : Activity() {
                     if (!isFinishing) exportStatus.text = getString(R.string.export_ok, timeFormat.format(Date()))
                 }
             } catch (t: Throwable) {
-                Log.e(TAG, "Error exportando CSV: ${t.message}", t)
+                TrackerLog.e(applicationContext, TAG, "Error exportando CSV: ${t.message}", t)
                 runOnUiThread {
                     if (!isFinishing) exportStatus.text = getString(R.string.export_error, t.message ?: "?")
                 }

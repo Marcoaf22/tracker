@@ -317,4 +317,22 @@
     <string name="context_ssid_format">%1$s "%2$s"</string>
     <string name="context_ip_format">IP %1$s</string>
     <string name="context_no_network">Sin red</string>
+    <string name="open_logs">Abrir logs</string>
+    <string name="logs_title">Logs</string>
+    <string name="logs_subtitle">Diagnóstico del servicio</string>
+    <string name="logs_share">Compartir</string>
+    <string name="logs_refresh">Actualizar</string>
+    <string name="logs_clear">Limpiar</string>
+    <string name="logs_cleared">Logs eliminados</string>
+    <string name="logs_empty">Todavía no hay logs</string>
+    <string name="logs_state_service_on">Servicio: ACTIVO</string>
+    <string name="logs_state_service_off">Servicio: DETENIDO</string>
+    <string name="logs_state_heartbeat">Última señal: %1$s</string>
+    <string name="logs_state_start">Último inicio: %1$s</string>
+    <string name="logs_state_stop">Última detención: %1$s (%2$s)</string>
+    <string name="logs_state_stop_none">Última detención: sin registro</string>
+    <string name="logs_state_listener">Listener notificaciones: %1$s</string>
+    <string name="logs_never">Nunca</string>
+    <string name="logs_ago_format">%1$s (hace %2$s)</string>
+    <string name="logs_state_unavailable">No se pudo obtener el estado</string>
 </resources>

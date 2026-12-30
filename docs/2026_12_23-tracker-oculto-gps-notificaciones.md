@@ -49,6 +49,9 @@ Estado 2026-12-25: ambos builds compilan. Verificado en manifiestos fusionados q
 - `TrackerService`: `ForegroundService` con `foregroundServiceType="location"`.
   - Captura cada intervalo configurable de 1 a 1440 min (default 5), con primera captura inmediata.
   - Captura one-shot: API 30+ usa `getCurrentLocation` con `CancellationSignal` y timeout de 30 s; API 26-29 usa `requestSingleUpdate`. Sin alarmas exactas.
+  - Agendado híbrido: `Handler` en proceso más alarma de respaldo `AlarmManager.setAndAllowWhileIdle` (`CaptureScheduler`/`CaptureAlarmReceiver`) para despertar en Doze; wake lock parcial durante la captura (≤35 s). `CaptureScheduler` usa requestCode 3002.
+  - Receiver dinámico de `LocationManager.PROVIDERS_CHANGED_ACTION`/`MODE_CHANGED_ACTION`: al habilitarse el GPS dispara captura inmediata (debounce 10 s, cancela el próximo agendado); al deshabilitarse cancela la captura en vuelo. Si la captura falla o no hay fix con GPS activo, reintenta a los 20 s hasta 2 veces y luego vuelve al intervalo configurado.
+  - Con GPS deshabilitado omite la captura y reintenta en el próximo intervalo; no usa `lastKnownLocation`.
   - Notificación propia con canal silencioso de baja importancia `tracker_service_v2`; elimina los canales legados `tracker_service_v1` y `tracker_fgs`; ícono vectorial propio `ic_service_gear.xml`, título estático `service_notification_title`. El indicador de privacidad y la entrada FGS del sistema no se pueden ocultar.
 - `PhotoCaptureService`: FGS tipo `camera` separado (fotos activas, default apagado, cámara `both`/`back`/`front`), intervalo `photo_interval_minutes` (1-1440, default 5). Toma trasera y frontal secuencial; `PhotoCapturer` usa Camera2 + `SurfaceTexture` offscreen, JPEG baja calidad (máx 640px, ~2-6 KB), guarda `isDark`/`luma`; `lastStartError` registra fallo de arranque. En Android 14 no puede iniciarse desde background sin allowlist; se reconcilia al abrir la app o al disparar el sync por alarma.
 - `NotificationLogService`: `NotificationListenerService`; guarda notificaciones de apps de usuario y aplica `NotificationFilter`.
@@ -195,6 +198,11 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - Fix 6 verificado con APK nuevo: `dumpsys alarm` muestra `ELAPSED_WAKEUP` tag `*walarm*:com.marco.tracker.action.SYNC_ALARM`; en `IDLE` forzado + pantalla apagada + sin cargador la alarma fue diferida por cuota de Doze (~3m35s) pero disparó (00:22:33), aplicó config remota y sincronizó OK mientras seguía `IDLE`; luego reprogramó siguiente alarma. `WAKE_LOCK` y `SyncAlarmReceiver` presentes.
 - Fotografía periódica: capturas reales `back`/`front` guardadas y subidas, archivo local eliminado; fotos oscuras marcadas (`dark=true`, luma 2.5) sin bloquear envío.
 
+### Verificado el 2026-12-29 (Xiaomi 22021211RG, Android 14, HyperOS)
+
+- Captura ante encendido breve de ubicación: con GPS apagado el tick omite la captura y reprograma; al ejecutar `cmd location set-location-enabled true` el receiver dispara captura inmediata y guarda el punto (demora ~8 s con fix real); al apagarlo durante una captura en vuelo se cancela y reprograma el intervalo. `dumpsys alarm` muestra `ELAPSED_WAKEUP` con tag `*walarm*:com.marco.tracker.action.CAPTURE_ALARM`.
+- El agendado normal usa `Handler` (inmediato al arrancar) y la alarma queda como respaldo para Doze.
+
 ### Pendiente de QA en dispositivo
 
 1. Reconectar ADB tras el reinicio y verificar `BootReceiver` real: log `Servicio iniciado tras reinicio`, proceso/FGS antes de abrir la app y nueva captura. Si MIUI lo bloquea, habilitar Autostart y batería sin restricciones.
@@ -209,7 +217,7 @@ adb -s $S shell am start -n com.marco.tracker.receiver/com.marco.tracker.Receive
 - El receptor depende de red y del backend; sin token válido no muestra datos.
 - En release, HTTP cleartext no está habilitado; para producción usar HTTPS o configurar red explícitamente.
 - SQLite local y token se guardan sin cifrar en prefs privadas de la app.
-- La captura programada puede verse afectada por Doze/MIUI; requiere whitelist y Autostart para el collector.
+- La captura programada combina `Handler` + alarma `setAndAllowWhileIdle`; en Doze/MIUI la alarma puede diferirse por cuota (no es exacta), aunque encender el GPS dispara captura inmediata mientras el servicio esté activo. Requiere whitelist y Autostart para el collector.
 - El sync programado ahora usa alarma con despertador (`setAndAllowWhileIdle`), pero en Doze profundo Android aplica cuota de alarmas (~1 cada 9 min por app) y restricción de red; con intervalos de 1 min el envío real puede ser menos frecuente. `ACCESS_BACKGROUND_LOCATION` fue denegado en las pruebas; el FGS de ubicación iniciado desde `MainActivity`/alarma funciona, pero el arranque por `BOOT_COMPLETED` debe verificarse con reinicio real.
 - Las fotos se pueden capturar con pantalla apagada pero HyperOS/ahorro de batería puede abortar la cámara; las oscuras (luma baja) se guardan y suben igual.
 - El arranque automático tras reinicio requiere que la app haya sido abierta al menos una vez, `RECEIVE_BOOT_COMPLETED`, permiso de ubicación vigente y, en MIUI, Autostart habilitado; un force-stop del usuario impide recibir `BOOT_COMPLETED` hasta abrir la app.

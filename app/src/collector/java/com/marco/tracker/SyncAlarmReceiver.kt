@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
-import android.util.Log
 
 class SyncAlarmReceiver : BroadcastReceiver() {
 
@@ -12,6 +11,14 @@ class SyncAlarmReceiver : BroadcastReceiver() {
         if (intent.action != SyncScheduler.ACTION_SYNC) return
         val pendingResult = goAsync()
         val app = context.applicationContext
+        val expectedAt = SyncScheduler.nextSyncAtMs
+        val now = System.currentTimeMillis()
+        val lateMs = if (expectedAt > 0L) now - expectedAt else -1L
+        TrackerLog.i(
+            app,
+            TAG,
+            "Alarma sync recibida: ${if (lateMs >= 0L) "retraso=${lateMs} ms" else "sin objetivo registrado"} (esperada=${if (expectedAt > 0L) TrackerLog.clock(expectedAt) else "-"})"
+        )
         val wakeLock = try {
             (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
@@ -20,15 +27,21 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                     acquire(WAKE_LOCK_TIMEOUT_MS)
                 }
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo obtener wake lock: ${t.message}")
+            TrackerLog.w(app, TAG, "No se pudo obtener wake lock: ${t.message}")
             null
         }
         Thread {
+            val startedAt = System.currentTimeMillis()
             try {
                 val result = SyncManager.syncNow(app)
+                TrackerLog.i(
+                    app,
+                    TAG,
+                    "Sync por alarma resultado ok=${result.ok} skipped=${result.skipped} loc=${result.locations} notif=${result.notifications} error=${result.error ?: "-"} demora=${System.currentTimeMillis() - startedAt} ms"
+                )
                 SyncScheduler.scheduleNext(app, result)
             } catch (t: Throwable) {
-                Log.w(TAG, "Sync por alarma fallo: ${t.javaClass.simpleName}")
+                TrackerLog.e(app, TAG, "Sync por alarma fallo: ${t.javaClass.simpleName}", t)
                 SyncScheduler.scheduleNext(
                     app,
                     SyncManager.Result(false, 0, 0, t.message ?: t.javaClass.simpleName)

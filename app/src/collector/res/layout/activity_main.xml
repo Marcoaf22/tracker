@@ -41,6 +41,15 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/logsButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/open_logs"
+                android:src="@drawable/ic_logs"
+                android:tint="@color/text_primary" />
+
+            <ImageButton
                 android:id="@+id/settingsButton"
                 android:layout_width="44dp"
                 android:layout_height="44dp"

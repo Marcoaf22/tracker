@@ -49,11 +49,11 @@ object CallLogCollector {
             }
             if (rows.isNotEmpty()) {
                 val inserted = DbHelper.get(app).insertCallLogs(rows)
-                if (inserted > 0) Log.i(TAG, "Llamadas guardadas: $inserted")
+                if (inserted > 0) TrackerLog.i(app, TAG, "Llamadas guardadas: $inserted")
             }
             if (maxDate > cursor) SyncSettingsStore.setCallLogCursor(app, maxDate)
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo leer historial de llamadas: ${t.message}")
+            TrackerLog.w(app, TAG, "No se pudo leer historial de llamadas: ${t.message}")
         }
     }
 

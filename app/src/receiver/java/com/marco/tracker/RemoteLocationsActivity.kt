@@ -36,6 +36,14 @@ class RemoteLocationsActivity : Activity() {
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
         findViewById<TextView>(R.id.toolbarTitle).setText(R.string.title_locations)
         toolbarSubtitle.text = displayName
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val record = (listView.adapter as? LocationAdapter)?.getItem(position)
+                ?: return@setOnItemClickListener
+            startActivity(
+                RemoteMapActivity.newIntent(this, deviceId, displayName)
+                    .putExtra(RemoteMapActivity.EXTRA_LOCATION_ID, record.id)
+            )
+        }
         load(deviceId)
     }
 

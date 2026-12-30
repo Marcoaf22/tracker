@@ -5,21 +5,36 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.util.Log
 
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val app = context.applicationContext
+        TrackerLog.i(app, TAG, "BOOT_COMPLETED recibido")
         if (!hasLocationPermission(context)) {
-            Log.w(TAG, "Arranque omitido: sin permiso de ubicacion")
+            TrackerLog.w(app, TAG, "Arranque omitido: sin permiso de ubicacion")
             return
         }
+        val backgroundLocation = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        if (!backgroundLocation) {
+            TrackerLog.w(
+                app,
+                TAG,
+                "ACCESS_BACKGROUND_LOCATION denegado: Android 14 puede rechazar el FGS location iniciado desde BOOT_COMPLETED"
+            )
+        }
+        TrackerLog.i(app, TAG, "Estado al arrancar: ${TrackerLog.snapshot(app)}")
         try {
             context.startForegroundService(Intent(context, TrackerService::class.java))
-            Log.i(TAG, "Servicio iniciado tras reinicio")
+            TrackerLog.i(app, TAG, "Servicio iniciado tras reinicio")
         } catch (t: Throwable) {
-            Log.e(TAG, "No se pudo iniciar tras reinicio: ${t.message}", t)
+            TrackerLog.e(app, TAG, "No se pudo iniciar tras reinicio: ${t.message}", t)
         }
     }
 

@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
 import java.util.concurrent.Executors
 
 class PhotoCaptureService : Service() {
@@ -28,12 +27,23 @@ class PhotoCaptureService : Service() {
     private var captureInFlight = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        TrackerLog.i(
+            this,
+            TAG,
+            "onStartCommand action=${intent?.action ?: "sin_accion"} flags=$flags startId=$startId"
+        )
         if (intent?.action == ACTION_STOP) {
+            TrackerLog.i(this, TAG, "Detencion solicitada (ACTION_STOP)")
             stopSelf()
             return START_NOT_STICKY
         }
         val settings = SyncSettingsStore.load(this)
         if (!settings.photosEnabled || !hasCameraPermission(this)) {
+            TrackerLog.w(
+                this,
+                TAG,
+                "No se inicia: photosEnabled=${settings.photosEnabled} camara=${hasCameraPermission(this)}"
+            )
             lastStartError = null
             stopSelf()
             return START_NOT_STICKY
@@ -42,7 +52,7 @@ class PhotoCaptureService : Service() {
             ensureForeground(settings)
         } catch (t: Throwable) {
             lastStartError = (t.message ?: t.javaClass.simpleName).take(160)
-            Log.e(TAG, "No se pudo iniciar servicio de fotos: ${t.message}", t)
+            TrackerLog.e(this, TAG, "No se pudo iniciar servicio de fotos: ${t.message}", t)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -50,10 +60,12 @@ class PhotoCaptureService : Service() {
         isRunning = true
         if (!started) {
             started = true
+            TrackerLog.i(this, TAG, "PhotoCaptureService en primer plano pid=${android.os.Process.myPid()}")
             handler.removeCallbacks(captureRunnable)
             nextCaptureAtMs = System.currentTimeMillis() + INITIAL_DELAY_MS
             handler.postDelayed(captureRunnable, INITIAL_DELAY_MS)
         } else if (intent?.action == ACTION_REFRESH) {
+            TrackerLog.i(this, TAG, "Refresco de captura de fotos solicitado")
             rescheduleNextCapture(settings)
         }
         return START_NOT_STICKY
@@ -108,10 +120,16 @@ class PhotoCaptureService : Service() {
     private fun performCapture() {
         val settings = SyncSettingsStore.load(this)
         if (!settings.photosEnabled || !hasCameraPermission(this)) {
+            TrackerLog.w(
+                this,
+                TAG,
+                "Captura omitida: photosEnabled=${settings.photosEnabled} camara=${hasCameraPermission(this)}"
+            )
             stopSelf()
             return
         }
         if (captureInFlight) {
+            TrackerLog.w(this, TAG, "Captura omitida: la anterior sigue en curso")
             rescheduleNextCapture(settings)
             return
         }
@@ -123,12 +141,15 @@ class PhotoCaptureService : Service() {
             else -> listOf(SyncSettingsStore.CAMERA_BACK, SyncSettingsStore.CAMERA_FRONT)
         }
         captureExecutor.execute {
+            val startedAt = System.currentTimeMillis()
+            TrackerLog.i(this, TAG, "Captura periodica iniciada camaras=$targets")
             try {
                 for (cam in targets) {
                     PhotoCapturer.captureLowQuality(appContext, cam)
                 }
+                TrackerLog.i(this, TAG, "Captura periodica fin (${System.currentTimeMillis() - startedAt} ms)")
             } catch (t: Throwable) {
-                Log.w(TAG, "Error en captura periodica: ${t.message}")
+                TrackerLog.w(this, TAG, "Error en captura periodica: ${t.message}")
             } finally {
                 captureInFlight = false
                 handler.post {
@@ -156,6 +177,7 @@ class PhotoCaptureService : Service() {
         nextCaptureAtMs = 0L
         handler.removeCallbacks(captureRunnable)
         captureExecutor.shutdownNow()
+        TrackerLog.i(this, TAG, "PhotoCaptureService destruido")
         super.onDestroy()
     }
 
@@ -198,7 +220,7 @@ class PhotoCaptureService : Service() {
                 true
             } catch (t: Throwable) {
                 lastStartError = (t.message ?: t.javaClass.simpleName).take(160)
-                Log.e(TAG, "No se pudo iniciar PhotoCaptureService: ${t.message}", t)
+                TrackerLog.e(context, TAG, "No se pudo iniciar PhotoCaptureService: ${t.message}", t)
                 false
             }
         }

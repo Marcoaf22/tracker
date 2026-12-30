@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
-import android.util.Log
 import java.security.MessageDigest
 
 object ContactsCollector {
@@ -43,7 +42,7 @@ object ContactsCollector {
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudieron leer contactos: ${t.message}")
+            TrackerLog.w(app, TAG, "No se pudieron leer contactos: ${t.message}")
             return
         }
         val hash = hashContacts(map)
@@ -54,7 +53,7 @@ object ContactsCollector {
         DbHelper.get(app).replaceContacts(rows)
         SyncSettingsStore.setContactsHash(app, hash)
         SyncSettingsStore.setContactsDirty(app, true)
-        Log.i(TAG, "Agenda actualizada: ${rows.size} contactos")
+        TrackerLog.i(app, TAG, "Agenda actualizada: ${rows.size} contactos")
     }
 
     private fun normalizePhone(raw: String): String {

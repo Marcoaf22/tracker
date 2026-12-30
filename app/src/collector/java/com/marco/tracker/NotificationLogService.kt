@@ -8,12 +8,13 @@ class NotificationLogService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        Log.i(TAG, "Listener conectado")
+        TrackerLog.listenerConnected(this)
+        TrackerLog.i(this, TAG, "Listener conectado pid=${android.os.Process.myPid()}")
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        Log.i(TAG, "Listener desconectado")
+        TrackerLog.w(this, TAG, "Listener desconectado (el sistema puede reconectarlo o no)")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -22,9 +23,9 @@ class NotificationLogService : NotificationListenerService() {
             if (!NotificationFilter.isRelevant(this, sbn)) return
             val row = NotificationParser.parse(this, sbn)
             DbHelper.get(this).insertNotificationAsync(row)
-            Log.i(TAG, "Notificacion guardada pkg=${row.packageName} title=${row.title}")
+            TrackerLog.i(this, TAG, "Notificacion guardada pkg=${row.packageName} title=${row.title}")
         } catch (t: Throwable) {
-            Log.e(TAG, "Error procesando notificacion: ${t.message}", t)
+            TrackerLog.e(this, TAG, "Error procesando notificacion: ${t.message}", t)
         }
     }
 

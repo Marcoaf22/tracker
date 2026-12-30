@@ -15,6 +15,7 @@ class RemoteMapActivity : Activity() {
     private lateinit var mapInfo: TextView
     private lateinit var renderer: MapRenderer
     private lateinit var deviceId: String
+    private var locationId: Long? = null
     private var loading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +30,11 @@ class RemoteMapActivity : Activity() {
         if (deviceId.isBlank()) {
             finish()
             return
+        }
+        locationId = if (intent.hasExtra(EXTRA_LOCATION_ID)) {
+            intent.getLongExtra(EXTRA_LOCATION_ID, 0L).takeIf { it > 0L }
+        } else {
+            null
         }
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
         findViewById<TextView>(R.id.toolbarTitle).setText(R.string.receiver_map_title)
@@ -51,7 +57,11 @@ class RemoteMapActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 loading = false
                 when (result) {
-                    is RemoteResult.Success -> renderer.showAll(result.value)
+                    is RemoteResult.Success -> {
+                        val targetId = locationId
+                        val single = targetId?.let { id -> result.value.firstOrNull { it.id == id } }
+                        if (single != null) renderer.showSingle(single) else renderer.showAll(result.value)
+                    }
                     is RemoteResult.Error -> {
                         renderer.showAll(emptyList())
                         subtitle.setText(R.string.receiver_empty_error_title)
@@ -78,6 +88,8 @@ class RemoteMapActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_LOCATION_ID = "map_location_id"
+
         fun newIntent(context: Context, deviceId: String, displayName: String): Intent =
             Intent(context, RemoteMapActivity::class.java)
                 .putExtra("remote_device_id", deviceId)

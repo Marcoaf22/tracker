@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
-import android.util.Log
 
 object UsageStatsCollector {
 
@@ -81,11 +80,11 @@ object UsageStatsCollector {
             }
             if (rows.isNotEmpty()) {
                 DbHelper.get(app).insertUsageEvents(rows)
-                Log.i(TAG, "Eventos de uso guardados: ${rows.size}")
+                TrackerLog.i(app, TAG, "Eventos de uso guardados: ${rows.size}")
             }
             SyncSettingsStore.setUsageCursor(app, now)
         } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo leer uso de apps: ${t.message}")
+            TrackerLog.w(app, TAG, "No se pudo leer uso de apps: ${t.message}")
         }
     }
 
