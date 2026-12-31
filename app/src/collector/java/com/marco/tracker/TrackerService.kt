@@ -171,7 +171,7 @@ class TrackerService : Service() {
 
     private fun scheduleNextCollection() {
         val settings = SyncSettingsStore.load(this)
-        scheduleCollection(settings.captureIntervalMinutes.toLong() * 60_000L)
+        scheduleCollection(settings.collectionIntervalMinutes.toLong() * 60_000L)
     }
 
     private fun triggerPassiveCollection() {

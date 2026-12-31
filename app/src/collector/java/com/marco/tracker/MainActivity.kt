@@ -153,8 +153,6 @@ class MainActivity : Activity() {
     }
 
     private fun reconcilePhotoService() {
-        val settings = SyncSettingsStore.load(this)
-        if (!settings.photosEnabled) return
         if (!PhotoCaptureService.hasCameraPermission(this)) {
             if (!cameraPermissionRequested) {
                 cameraPermissionRequested = true
@@ -177,23 +175,16 @@ class MainActivity : Activity() {
     }
 
     private fun bindPhotoState(nowMs: Long) {
-        val settings = SyncSettingsStore.load(this)
         if (PhotoCaptureService.isRunning && PhotoCaptureService.nextCaptureAtMs > 0L) {
             bindCountdown(photosCountdown, true, PhotoCaptureService.nextCaptureAtMs, nowMs)
             return
         }
-        val label = when {
-            !settings.photosEnabled -> null
-            !PhotoCaptureService.hasCameraPermission(this) ->
-                getString(R.string.photo_state_permission)
-            else -> getString(R.string.photo_state_pending)
-        }
-        if (label == null) {
-            photosCountdown.visibility = View.GONE
+        photosCountdown.text = if (!PhotoCaptureService.hasCameraPermission(this)) {
+            getString(R.string.photo_state_permission)
         } else {
-            photosCountdown.text = label
-            photosCountdown.visibility = View.VISIBLE
+            getString(R.string.photo_state_pending)
         }
+        photosCountdown.visibility = View.VISIBLE
     }
 
     private fun bindCountdown(view: TextView, running: Boolean, targetMs: Long, nowMs: Long) {
@@ -239,8 +230,7 @@ class MainActivity : Activity() {
             TrackerLog.w(this, TAG, "POST_NOTIFICATIONS no concedido; se vuelve a solicitar")
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val settings = SyncSettingsStore.load(this)
-        if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
+        if (!PhotoCaptureService.hasCameraPermission(this)) {
             needed.add(Manifest.permission.CAMERA)
             cameraPermissionRequested = true
         }
@@ -322,11 +312,7 @@ class MainActivity : Activity() {
                     }
                 }
                 val pendingBase = SyncText.pending(this, pendingLocations, pendingNotifications)
-                syncPending.text = if (settings.photosEnabled || pendingPhotos > 0) {
-                    "$pendingBase\n${getString(R.string.sync_photos_pending_format, pendingPhotos)}"
-                } else {
-                    pendingBase
-                }
+                syncPending.text = "$pendingBase\n${getString(R.string.sync_photos_pending_format, pendingPhotos)}"
             }
         }.start()
     }

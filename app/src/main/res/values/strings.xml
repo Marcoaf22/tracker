@@ -83,6 +83,11 @@
     <string name="settings_capture_interval_label">Intervalo de ubicación (minutos)</string>
     <string name="settings_capture_interval_hint">5</string>
     <string name="settings_capture_interval_help">Entre %1$d y %2$d minutos. Se aplica al guardar.</string>
+    <string name="settings_collection_interval_label">Intervalo de recogida (minutos)</string>
+    <string name="settings_collection_interval_hint">5</string>
+    <string name="settings_collection_interval_help">Uso, llamadas, contactos y estado del dispositivo. Entre %1$d y %2$d minutos.</string>
+    <string name="settings_error_collection_interval">El intervalo de recogida debe ser un número entre %1$d y %2$d</string>
+    <string name="sync_collection_interval_format">Recogida: cada %1$d min</string>
     <string name="settings_interval_label">Intervalo de envío (minutos)</string>
     <string name="settings_interval_hint">10</string>
     <string name="settings_interval_help">Entre %1$d y %2$d minutos. Se aplica al guardar.</string>
@@ -220,18 +225,19 @@
         <item quantity="one">%d foto registrada</item>
         <item quantity="other">%d fotos registradas</item>
     </plurals>
-    <string name="empty_photos_local">Activá la captura en Configuración para empezar a guardar fotos locales.</string>
+    <string name="empty_photos_local">Las fotos capturadas aparecerán acá cuando haya permiso de cámara.</string>
     <string name="photo_status_synced">Subida</string>
     <string name="photo_status_pending">Pendiente de envío</string>
     <string name="photo_status_dark_mark">⚠ Oscura (luz %.0f/255) · se eliminaría</string>
+    <string name="photo_rotate">Rotar</string>
+    <string name="photo_close">Cerrar</string>
     <string name="warning_bg_location">⚠ Falta ubicación en segundo plano ("Permitir todo el tiempo"). Tocá para abrir Ajustes.</string>
     <string name="warning_battery_opt">⚠ Ahorro de batería activo: el sistema puede pausar las capturas. Tocá para quitar restricción.</string>
     <string name="permission_camera_required">Sin permiso de cámara no se pueden capturar fotos</string>
     <string name="photo_service_start_error">No se pudo iniciar la captura de fotos (abrí la app en primer plano)</string>
     <string name="photo_state_permission">Falta cámara</string>
     <string name="photo_state_pending">Pendiente</string>
-    <string name="settings_photos_enabled">Capturar fotos periódicamente</string>
-    <string name="settings_photos_hint">Saca fotos en baja calidad (máx. 640px, JPEG 50%) y las sube a Supabase Storage.</string>
+    <string name="settings_photos_hint">Se capturan fotos automáticamente mientras haya permiso de cámara, en baja calidad (máx. 640px, JPEG 50%), y se suben a Supabase Storage.</string>
     <string name="settings_photo_interval_label">Intervalo de fotos (minutos)</string>
     <string name="settings_photo_interval_hint">5</string>
     <string name="settings_photo_interval_help">Entre %1$d y %2$d minutos. Se aplica al guardar.</string>

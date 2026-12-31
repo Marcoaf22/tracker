@@ -33,7 +33,9 @@ object PhotoCapturer {
     private const val TAG = "PhotoCapturer"
     private const val MAX_EDGE_PX = 640
     private const val JPEG_QUALITY = 50
-    private const val DARK_LUMA_THRESHOLD = 15f
+    private const val DARK_LIT_LUMA = 30
+    private const val DARK_LIT_RATIO_THRESHOLD = 0.015f
+    private const val LUMA_SAMPLE_STEP = 4
     private const val AE_WARMUP_MS = 600L
     private const val CAPTURE_TIMEOUT_MS = 12_000L
 
@@ -278,7 +280,7 @@ object PhotoCapturer {
         }
         Log.i(
             TAG,
-            "Foto guardada id=$id cam=$storedCamera ${compressed.width}x${compressed.height} ${compressed.bytes.size / 1024}KB luma=${"%.1f".format(compressed.luma)} dark=${compressed.isDark}"
+            "Foto guardada id=$id cam=$storedCamera ${compressed.width}x${compressed.height} ${compressed.bytes.size / 1024}KB luma=${"%.1f".format(compressed.luma)} lit=${"%.1f".format(compressed.litRatio * 100)}% dark=${compressed.isDark}"
         )
         return PhotoRow(
             id = id,
@@ -298,7 +300,13 @@ object PhotoCapturer {
         val width: Int,
         val height: Int,
         val isDark: Boolean,
-        val luma: Float
+        val luma: Float,
+        val litRatio: Float
+    )
+
+    private data class LumaStats(
+        val mean: Float,
+        val litRatio: Float
     )
 
     private fun downscaleLowQuality(
@@ -344,22 +352,29 @@ object PhotoCapturer {
         } else {
             scaled
         }
-        val luma = averageLuminance(finalBitmap)
-        val isDark = luma < DARK_LUMA_THRESHOLD
+        val stats = luminanceStats(finalBitmap)
+        val isDark = stats.litRatio < DARK_LIT_RATIO_THRESHOLD
         val out = ByteArrayOutputStream()
         finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
         val width = finalBitmap.width
         val height = finalBitmap.height
         finalBitmap.recycle()
-        return CompressedPhoto(out.toByteArray(), width, height, isDark, luma)
+        return CompressedPhoto(
+            out.toByteArray(),
+            width,
+            height,
+            isDark,
+            stats.mean,
+            stats.litRatio
+        )
     }
 
-    private fun averageLuminance(bitmap: Bitmap): Float {
+    private fun luminanceStats(bitmap: Bitmap): LumaStats {
         val w = bitmap.width
         val h = bitmap.height
-        if (w <= 0 || h <= 0) return 0f
-        val step = 8
+        if (w <= 0 || h <= 0) return LumaStats(0f, 0f)
         var sum = 0.0
+        var lit = 0
         var count = 0
         var y = 0
         while (y < h) {
@@ -369,13 +384,16 @@ object PhotoCapturer {
                 val r = (px shr 16) and 0xFF
                 val g = (px shr 8) and 0xFF
                 val b = px and 0xFF
-                sum += 0.299 * r + 0.587 * g + 0.114 * b
+                val luma = 0.299 * r + 0.587 * g + 0.114 * b
+                sum += luma
+                if (luma >= DARK_LIT_LUMA) lit++
                 count++
-                x += step
+                x += LUMA_SAMPLE_STEP
             }
-            y += step
+            y += LUMA_SAMPLE_STEP
         }
-        return if (count > 0) (sum / count).toFloat() else 0f
+        if (count <= 0) return LumaStats(0f, 0f)
+        return LumaStats((sum / count).toFloat(), lit.toFloat() / count)
     }
 
     private fun findCameraId(manager: CameraManager, desiredFacing: Int?): String? {

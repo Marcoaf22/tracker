@@ -6,6 +6,8 @@ Paquetes:
 - Collector: `com.marco.tracker`
 - Receptor: `com.marco.tracker.receiver` (`versionNameSuffix "-receiver"`)
 
+> Nota (2026-12-29): las menciones a `photos_enabled` en este documento son históricas; el flag fue eliminado y la captura de fotos quedó siempre activa mientras haya permiso de cámara.
+
 ## Objetivo
 
 Generar dos APKs desde el mismo proyecto con flavors de producto:

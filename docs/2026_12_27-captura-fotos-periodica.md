@@ -1,8 +1,8 @@
 # Captura periódica de fotos (cada 5 min)
 
 Fecha: 2026-12-27
-Actualizado: 2026-12-28
-Estado: implementado y desplegado (schema aplicado, backend en Vercel, verificado en dispositivo)
+Actualizado: 2026-12-29
+Estado: implementado y desplegado (schema aplicado, backend en Vercel, verificado en dispositivo). Desde 2026-12-29 la captura es siempre activa mientras haya permiso de cámara; se eliminó el flag `photos_enabled`.
 
 ## Objetivo
 
@@ -21,7 +21,7 @@ Permitir que el collector saque una foto en baja calidad cada **5 min**, la guar
 - **Camera2 directo (sin CameraX)**: mantiene el proyecto sin dependencias androidx (hoy solo usa `osmdroid`).
 - **Imágenes en Supabase Storage (bucket privado `photos`)**, metadatos en `public.photos`. No meter base64/binarios en `POST /api/ingest` ni en JSONB de Postgres.
 - **Baja calidad en el collector**: redimensionado a máx `640px` lado mayor, JPEG calidad `50%` (~15–45 KB por foto) para respetar el límite de body de Vercel (4.5 MB) y ahorrar datos/espacio en Supabase.
-- **Opt-in por configuración**: `photos_enabled` en `false` por defecto; intervalo default `5` min (`1..1440`); cámara default `both` (trasera + frontal secuencial en el mismo ciclo; también permite solo `back` o solo `front`).
+- **Siempre activa con permiso de cámara**: no hay switch de activación; el único gate es `CAMERA`. Intervalo default `5` min (`1..1440`); cámara default `both` (trasera + frontal secuencial en el mismo ciclo; también permite solo `back` o solo `front`).
 
 ## Plan por capas
 
@@ -50,7 +50,6 @@ Permitir que el collector saque una foto en baja calidad cada **5 min**, la guar
 - `AndroidManifest.xml`: agregar `CAMERA`, `FOREGROUND_SERVICE_CAMERA`, `uses-feature camera.any (required=false)`, servicio separado `PhotoCaptureService` (`foregroundServiceType="camera"`) y `PhotosActivity`.
   - `TrackerService` queda solo con `location` para seguir arrancando en `BOOT_COMPLETED`.
 - `SyncSettings.kt` + `SettingsActivity`:
-  - `photosEnabled: Boolean = false`
   - `photoIntervalMinutes: Int = 5` (rango `1..1440`)
   - `photoCamera: String = "both"` (`"both"` / `"back"` / `"front"`)
 - `DbHelper.kt` (`DB_VERSION = 5` actual):
@@ -59,13 +58,14 @@ Permitir que el collector saque una foto en baja calidad cada **5 min**, la guar
   - `Camera2` + `SurfaceTexture(0)` offscreen + `ImageReader(JPEG)`, warm-up AE ~600 ms, downscale a máx `640px` y JPEG `50%`, archivo en `filesDir/photos/{ts}.jpg`, cierre garantizado.
 - `PhotoCaptureService.kt`:
   - FGS tipo `camera` que toma foto trasera y luego frontal (secuencial para evitar errores de cámara concurrente en HyperOS) cada `photoIntervalMinutes` (default 5 min).
-  - `lastStartError` guarda el fallo de arranque; al volver a la app (`MainActivity` `onResume`/`onNewIntent`) se reconcilia el servicio si `photos_enabled` está activo.
+  - `lastStartError` guarda el fallo de arranque; al volver a la app (`MainActivity` `onResume`/`onNewIntent`), al guardar settings, al otorgar `CAMERA` o en un sync exitoso se reconcilia el servicio si hay permiso de cámara.
 - `SyncManager.kt`:
   - Sube fotos pendientes 1 a 1 con `POST /api/photos`, marca `synced_at` y elimina el archivo local (`file.delete()`); quedan los metadatos de `photo_logs` para el historial (la UI muestra "eliminada local").
   - Las fotos oscuras se marcan con `isDark`/`luma` en local; no se excluyen del envío ni del backend.
+  - Criterio de oscuridad (29/12): `isDark` se calcula con el porcentaje de píxeles muestreados (paso 4) con luminancia >= 30/255; es oscura si ese porcentaje es < 1.5% (el promedio `luma` se sigue guardando para diagnóstico). Así una foto nocturna con una cara visible se conserva; una realmente negra da 0% de píxeles >= 30.
   - El scheduler de sync usa alarma (`AlarmManager.setAndAllowWhileIdle` + `SyncAlarmReceiver`) con fallback de reconciliación al abrir la app, porque un `ScheduledExecutorService` in-process se congela en Doze.
 - `MainActivity.kt` + `PhotosActivity.kt`:
-  - Solicita `CAMERA` si `photosEnabled = true`, arranca `PhotoCaptureService` en foreground y muestra tarjeta **Fotos** para ver capturas locales (miniatura, pantalla completa, estado subida/pendiente).
+  - Solicita `CAMERA` si falta, arranca `PhotoCaptureService` en foreground y muestra tarjeta **Fotos** para ver capturas locales (miniatura, pantalla completa, estado subida/pendiente).
 
 ### 4. Receptor (`app/src/receiver/`)
 - `RemoteApi.kt`:

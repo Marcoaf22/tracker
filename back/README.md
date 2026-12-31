@@ -24,7 +24,7 @@ Todos los recursos con fecha (`locations`, `notifications`, `photos`, `usage`, `
 - `has_more` en la respuesta indica si hay más filas; `limit` sigue siendo el tamaño de página.
 
 Parámetros inválidos devuelven `400` con `invalid_from`, `invalid_to`, `invalid_range`, `invalid_cursor` o `invalid_limit`. `contacts` no acepta filtros de fecha ni cursor.
-- `GET /api/devices/{id}/config` — config remota vigente (`capture_interval_minutes`, `sync_interval_minutes`, `photo_interval_minutes`, `photos_enabled`, `photo_camera`, `config_updated_at`).
+- `GET /api/devices/{id}/config` — config remota vigente (`capture_interval_minutes`, `collection_interval_minutes`, `sync_interval_minutes`, `photo_interval_minutes`, `photo_camera`, `config_updated_at`).
 - `PUT /api/devices/{id}/config` — actualiza campos de config (valores `null` desactivan el override); bumpea `config_updated_at`.
 - `GET /api/health` — público.
 
@@ -90,7 +90,7 @@ curl -H "Authorization: Bearer $KEY" "$URL/api/devices/test-device/locations?lim
 curl -H "Authorization: Bearer $KEY" $URL/api/devices/test-device/config
 curl -X PUT $URL/api/devices/test-device/config \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"photos_enabled":true,"sync_interval_minutes":5,"photo_interval_minutes":5,"capture_interval_minutes":5,"photo_camera":"both"}'
+  -d '{"sync_interval_minutes":5,"photo_interval_minutes":5,"capture_interval_minutes":5,"collection_interval_minutes":5,"photo_camera":"both"}'
 curl -H "Authorization: Bearer $KEY" -H "X-Device-Id: test-device" -H "X-Photo-Id: 1" \
   -H "X-Photo-Ts: 1766800000000" -H "X-Photo-Camera: back" -H "Content-Type: image/jpeg" \
   --data-binary @foto.jpg $URL/api/photos

@@ -34,9 +34,9 @@ data class RemotePage<T>(
 
 data class RemotePhotoConfig(
     val captureIntervalMinutes: Int?,
+    val collectionIntervalMinutes: Int?,
     val syncIntervalMinutes: Int?,
     val photoIntervalMinutes: Int?,
-    val photosEnabled: Boolean?,
     val photoCamera: String?,
     val configUpdatedAt: Long?
 )
@@ -386,9 +386,9 @@ object RemoteApi {
             "/" + Uri.encode(deviceId) + "/config"
         val body = JSONObject().apply {
             put("capture_interval_minutes", patch.captureIntervalMinutes ?: JSONObject.NULL)
+            put("collection_interval_minutes", patch.collectionIntervalMinutes ?: JSONObject.NULL)
             put("sync_interval_minutes", patch.syncIntervalMinutes ?: JSONObject.NULL)
             put("photo_interval_minutes", patch.photoIntervalMinutes ?: JSONObject.NULL)
-            put("photos_enabled", patch.photosEnabled ?: JSONObject.NULL)
             put("photo_camera", patch.photoCamera ?: JSONObject.NULL)
         }
         var connection: HttpURLConnection? = null
@@ -432,9 +432,9 @@ object RemoteApi {
 
     private fun parseRemoteConfig(obj: JSONObject): RemotePhotoConfig = RemotePhotoConfig(
         captureIntervalMinutes = if (obj.isNull("capture_interval_minutes")) null else obj.optInt("capture_interval_minutes"),
+        collectionIntervalMinutes = if (obj.isNull("collection_interval_minutes")) null else obj.optInt("collection_interval_minutes"),
         syncIntervalMinutes = if (obj.isNull("sync_interval_minutes")) null else obj.optInt("sync_interval_minutes"),
         photoIntervalMinutes = if (obj.isNull("photo_interval_minutes")) null else obj.optInt("photo_interval_minutes"),
-        photosEnabled = if (obj.isNull("photos_enabled")) null else obj.optBoolean("photos_enabled"),
         photoCamera = optionalString(obj, "photo_camera"),
         configUpdatedAt = if (obj.isNull("config_updated_at")) null else obj.optLong("config_updated_at")
     )

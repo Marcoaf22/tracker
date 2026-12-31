@@ -1,18 +1,15 @@
 package com.marco.tracker
 
 import android.app.Activity
-import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.os.Bundle
 import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.widget.BaseAdapter
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -36,6 +33,7 @@ class RemotePhotosActivity : Activity() {
     private lateinit var dateFilter: RemoteDateFilterBar
     private lateinit var footer: RemoteLoadMoreFooter
     private lateinit var pager: RemoteListPager<RemotePhoto>
+    private var photoViewer: PhotoViewer? = null
 
     private val imageExecutor = Executors.newFixedThreadPool(3)
     private val bitmapCache = object : LruCache<Long, Bitmap>(24) {}
@@ -126,6 +124,7 @@ class RemotePhotosActivity : Activity() {
     }
 
     override fun onDestroy() {
+        photoViewer?.dismiss()
         imageExecutor.shutdownNow()
         bitmapCache.evictAll()
         super.onDestroy()
@@ -182,28 +181,22 @@ class RemotePhotosActivity : Activity() {
             Toast.makeText(this, R.string.photo_load_error, Toast.LENGTH_SHORT).show()
             return
         }
-        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val imageView = ImageView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setOnClickListener { dialog.dismiss() }
-        }
-        dialog.setContentView(imageView)
-        dialog.show()
+        photoViewer?.dismiss()
+        val viewer = PhotoViewer.show(this)
+        photoViewer = viewer
         if (cached != null) {
-            imageView.setImageBitmap(cached)
+            viewer.setBitmap(cached)
         } else if (url != null) {
             imageExecutor.execute {
                 val bitmap = fetchBitmap(url)
                 if (bitmap != null) bitmapCache.put(photo.id, bitmap)
                 runOnUiThread {
-                    if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                    if (isFinishing || isDestroyed || !viewer.isShowing) return@runOnUiThread
                     if (bitmap != null) {
-                        imageView.setImageBitmap(bitmap)
+                        viewer.setBitmap(bitmap)
                     } else {
                         Toast.makeText(this, R.string.photo_load_error, Toast.LENGTH_SHORT).show()
-                        dialog.dismiss()
+                        viewer.dismiss()
                     }
                 }
             }

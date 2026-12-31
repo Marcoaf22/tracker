@@ -1,7 +1,6 @@
 package com.marco.tracker
 
 import android.app.Activity
-import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,7 +11,6 @@ import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.widget.BaseAdapter
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -31,6 +29,7 @@ class PhotosActivity : Activity() {
     private lateinit var emptyTitle: TextView
     private lateinit var emptySubtitle: TextView
     private lateinit var subtitle: TextView
+    private var photoViewer: PhotoViewer? = null
     private val bitmapCache = object : LruCache<Long, Bitmap>(24) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +58,7 @@ class PhotosActivity : Activity() {
     }
 
     override fun onDestroy() {
+        photoViewer?.dismiss()
         bitmapCache.evictAll()
         super.onDestroy()
     }
@@ -98,16 +98,10 @@ class PhotosActivity : Activity() {
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             return
         }
-        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val imageView = ImageView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageBitmap(bitmap)
-            setOnClickListener { dialog.dismiss() }
-        }
-        dialog.setContentView(imageView)
-        dialog.show()
+        photoViewer?.dismiss()
+        val viewer = PhotoViewer.show(this)
+        photoViewer = viewer
+        viewer.setBitmap(bitmap)
     }
 
     private inner class LocalPhotoAdapter(

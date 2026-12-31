@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -17,8 +16,8 @@ class RemoteDeviceConfigActivity : Activity() {
 
     private lateinit var deviceId: String
     private lateinit var editCaptureInterval: EditText
+    private lateinit var editCollectionInterval: EditText
     private lateinit var editSyncInterval: EditText
-    private lateinit var switchPhotosEnabled: Switch
     private lateinit var editPhotoInterval: EditText
     private lateinit var radioPhotoCamera: RadioGroup
     private lateinit var radioCameraBoth: RadioButton
@@ -39,8 +38,8 @@ class RemoteDeviceConfigActivity : Activity() {
         findViewById<ImageButton>(R.id.backButton).setOnClickListener { finish() }
         findViewById<TextView>(R.id.configSubtitle).text = displayName
         editCaptureInterval = findViewById(R.id.editCaptureInterval)
+        editCollectionInterval = findViewById(R.id.editCollectionInterval)
         editSyncInterval = findViewById(R.id.editSyncInterval)
-        switchPhotosEnabled = findViewById(R.id.switchPhotosEnabled)
         editPhotoInterval = findViewById(R.id.editPhotoInterval)
         radioPhotoCamera = findViewById(R.id.radioPhotoCamera)
         radioCameraBoth = findViewById(R.id.radioCameraBoth)
@@ -73,8 +72,8 @@ class RemoteDeviceConfigActivity : Activity() {
 
     private fun applyToForm(cfg: RemotePhotoConfig) {
         editCaptureInterval.setText(cfg.captureIntervalMinutes?.toString().orEmpty())
+        editCollectionInterval.setText(cfg.collectionIntervalMinutes?.toString().orEmpty())
         editSyncInterval.setText(cfg.syncIntervalMinutes?.toString().orEmpty())
-        switchPhotosEnabled.isChecked = cfg.photosEnabled == true
         editPhotoInterval.setText(cfg.photoIntervalMinutes?.toString().orEmpty())
         when (cfg.photoCamera) {
             SyncSettingsStore.CAMERA_FRONT -> radioCameraFront.isChecked = true
@@ -100,6 +99,11 @@ class RemoteDeviceConfigActivity : Activity() {
     private fun save() {
         val (okCap, capVal) = parseOptionalInterval(editCaptureInterval, R.string.settings_error_capture_interval)
         if (!okCap) return
+        val (okCollection, collectionVal) = parseOptionalInterval(
+            editCollectionInterval,
+            R.string.settings_error_collection_interval
+        )
+        if (!okCollection) return
         val (okSync, syncVal) = parseOptionalInterval(editSyncInterval, R.string.settings_error_interval)
         if (!okSync) return
         val (okPhoto, photoVal) = parseOptionalInterval(editPhotoInterval, R.string.settings_error_photo_interval)
@@ -112,9 +116,9 @@ class RemoteDeviceConfigActivity : Activity() {
         }
         val patch = RemotePhotoConfig(
             captureIntervalMinutes = capVal,
+            collectionIntervalMinutes = collectionVal,
             syncIntervalMinutes = syncVal,
             photoIntervalMinutes = photoVal,
-            photosEnabled = switchPhotosEnabled.isChecked,
             photoCamera = camera,
             configUpdatedAt = null
         )

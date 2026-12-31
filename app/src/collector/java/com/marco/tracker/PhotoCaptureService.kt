@@ -38,18 +38,18 @@ class PhotoCaptureService : Service() {
             return START_NOT_STICKY
         }
         val settings = SyncSettingsStore.load(this)
-        if (!settings.photosEnabled || !hasCameraPermission(this)) {
+        if (!hasCameraPermission(this)) {
             TrackerLog.w(
                 this,
                 TAG,
-                "No se inicia: photosEnabled=${settings.photosEnabled} camara=${hasCameraPermission(this)}"
+                "No se inicia: camara=${hasCameraPermission(this)}"
             )
             lastStartError = null
             stopSelf()
             return START_NOT_STICKY
         }
         try {
-            ensureForeground(settings)
+            ensureForeground()
         } catch (t: Throwable) {
             lastStartError = (t.message ?: t.javaClass.simpleName).take(160)
             TrackerLog.e(this, TAG, "No se pudo iniciar servicio de fotos: ${t.message}", t)
@@ -71,7 +71,7 @@ class PhotoCaptureService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ensureForeground(settings: SyncSettings) {
+    private fun ensureForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
@@ -119,11 +119,11 @@ class PhotoCaptureService : Service() {
 
     private fun performCapture() {
         val settings = SyncSettingsStore.load(this)
-        if (!settings.photosEnabled || !hasCameraPermission(this)) {
+        if (!hasCameraPermission(this)) {
             TrackerLog.w(
                 this,
                 TAG,
-                "Captura omitida: photosEnabled=${settings.photosEnabled} camara=${hasCameraPermission(this)}"
+                "Captura omitida: camara=${hasCameraPermission(this)}"
             )
             stopSelf()
             return
@@ -163,10 +163,6 @@ class PhotoCaptureService : Service() {
 
     private fun rescheduleNextCapture(settings: SyncSettings) {
         handler.removeCallbacks(captureRunnable)
-        if (!settings.photosEnabled) {
-            stopSelf()
-            return
-        }
         val intervalMs = settings.photoIntervalMinutes.toLong() * 60_000L
         nextCaptureAtMs = System.currentTimeMillis() + intervalMs
         handler.postDelayed(captureRunnable, intervalMs)
@@ -206,8 +202,7 @@ class PhotoCaptureService : Service() {
                 PackageManager.PERMISSION_GRANTED
 
         fun syncState(context: Context, refresh: Boolean = false): Boolean {
-            val settings = SyncSettingsStore.load(context)
-            if (!settings.photosEnabled || !hasCameraPermission(context)) {
+            if (!hasCameraPermission(context)) {
                 lastStartError = null
                 stop(context)
                 return false

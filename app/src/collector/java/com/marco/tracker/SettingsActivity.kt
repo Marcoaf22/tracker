@@ -27,8 +27,8 @@ class SettingsActivity : Activity() {
     private lateinit var editToken: EditText
     private lateinit var editDeviceName: EditText
     private lateinit var editCaptureInterval: EditText
+    private lateinit var editCollectionInterval: EditText
     private lateinit var editInterval: EditText
-    private lateinit var switchPhotosEnabled: Switch
     private lateinit var editPhotoInterval: EditText
     private lateinit var photoIntervalHelp: TextView
     private lateinit var radioPhotoCamera: RadioGroup
@@ -36,6 +36,7 @@ class SettingsActivity : Activity() {
     private lateinit var radioCameraBack: RadioButton
     private lateinit var radioCameraFront: RadioButton
     private lateinit var captureIntervalHelp: TextView
+    private lateinit var collectionIntervalHelp: TextView
     private lateinit var intervalHelp: TextView
     private lateinit var deviceIdText: TextView
     private lateinit var settingsSyncStatus: TextView
@@ -61,8 +62,8 @@ class SettingsActivity : Activity() {
         editToken = findViewById(R.id.editToken)
         editDeviceName = findViewById(R.id.editDeviceName)
         editCaptureInterval = findViewById(R.id.editCaptureInterval)
+        editCollectionInterval = findViewById(R.id.editCollectionInterval)
         editInterval = findViewById(R.id.editInterval)
-        switchPhotosEnabled = findViewById(R.id.switchPhotosEnabled)
         editPhotoInterval = findViewById(R.id.editPhotoInterval)
         photoIntervalHelp = findViewById(R.id.photoIntervalHelp)
         radioPhotoCamera = findViewById(R.id.radioPhotoCamera)
@@ -70,6 +71,7 @@ class SettingsActivity : Activity() {
         radioCameraBack = findViewById(R.id.radioCameraBack)
         radioCameraFront = findViewById(R.id.radioCameraFront)
         captureIntervalHelp = findViewById(R.id.captureIntervalHelp)
+        collectionIntervalHelp = findViewById(R.id.collectionIntervalHelp)
         intervalHelp = findViewById(R.id.intervalHelp)
         deviceIdText = findViewById(R.id.deviceIdText)
         settingsSyncStatus = findViewById(R.id.settingsSyncStatus)
@@ -80,6 +82,11 @@ class SettingsActivity : Activity() {
             R.string.settings_capture_interval_help,
             SyncSettingsStore.MIN_CAPTURE_INTERVAL_MINUTES,
             SyncSettingsStore.MAX_CAPTURE_INTERVAL_MINUTES
+        )
+        collectionIntervalHelp.text = getString(
+            R.string.settings_collection_interval_help,
+            SyncSettingsStore.MIN_COLLECTION_INTERVAL_MINUTES,
+            SyncSettingsStore.MAX_COLLECTION_INTERVAL_MINUTES
         )
         intervalHelp.text = getString(
             R.string.settings_interval_help,
@@ -132,8 +139,8 @@ class SettingsActivity : Activity() {
         editToken.setText(settings.token)
         editDeviceName.setText(settings.deviceName)
         editCaptureInterval.setText(settings.captureIntervalMinutes.toString())
+        editCollectionInterval.setText(settings.collectionIntervalMinutes.toString())
         editInterval.setText(settings.syncIntervalMinutes.toString())
-        switchPhotosEnabled.isChecked = settings.photosEnabled
         editPhotoInterval.setText(settings.photoIntervalMinutes.toString())
         when (settings.photoCamera) {
             SyncSettingsStore.CAMERA_FRONT -> radioCameraFront.isChecked = true
@@ -179,6 +186,21 @@ class SettingsActivity : Activity() {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return null
         }
+        val collectionInterval = editCollectionInterval.text.toString().trim().toIntOrNull()
+        if (collectionInterval == null ||
+            collectionInterval < SyncSettingsStore.MIN_COLLECTION_INTERVAL_MINUTES ||
+            collectionInterval > SyncSettingsStore.MAX_COLLECTION_INTERVAL_MINUTES
+        ) {
+            val message = getString(
+                R.string.settings_error_collection_interval,
+                SyncSettingsStore.MIN_COLLECTION_INTERVAL_MINUTES,
+                SyncSettingsStore.MAX_COLLECTION_INTERVAL_MINUTES
+            )
+            editCollectionInterval.error = message
+            editCollectionInterval.requestFocus()
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return null
+        }
         val syncInterval = editInterval.text.toString().trim().toIntOrNull()
         if (syncInterval == null ||
             syncInterval < SyncSettingsStore.MIN_SYNC_INTERVAL_MINUTES ||
@@ -219,9 +241,9 @@ class SettingsActivity : Activity() {
             baseUrl = SyncSettingsStore.normalizeBaseUrl(rawUrl),
             token = token,
             captureIntervalMinutes = captureInterval,
+            collectionIntervalMinutes = collectionInterval,
             syncIntervalMinutes = syncInterval,
             deviceName = deviceName.take(80),
-            photosEnabled = switchPhotosEnabled.isChecked,
             photoIntervalMinutes = photoInterval,
             photoCamera = camera
         )
@@ -262,11 +284,12 @@ class SettingsActivity : Activity() {
                 editToken.setText(settings.token)
                 editDeviceName.setText(settings.deviceName)
                 editCaptureInterval.setText(settings.captureIntervalMinutes.toString())
+                editCollectionInterval.setText(settings.collectionIntervalMinutes.toString())
                 editInterval.setText(settings.syncIntervalMinutes.toString())
                 editPhotoInterval.setText(settings.photoIntervalMinutes.toString())
-                if (settings.photosEnabled && !PhotoCaptureService.hasCameraPermission(this)) {
+                if (!PhotoCaptureService.hasCameraPermission(this)) {
                     requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-                } else if (!PhotoCaptureService.syncState(this, refresh = true) && settings.photosEnabled) {
+                } else if (!PhotoCaptureService.syncState(this, refresh = true)) {
                     Toast.makeText(this, R.string.photo_service_start_error, Toast.LENGTH_LONG).show()
                 }
                 Toast.makeText(
@@ -391,6 +414,8 @@ class SettingsActivity : Activity() {
                 append('\n')
                 append(getString(R.string.sync_capture_interval_format, settings.captureIntervalMinutes))
                 append('\n')
+                append(getString(R.string.sync_collection_interval_format, settings.collectionIntervalMinutes))
+                append('\n')
                 append(getString(R.string.sync_interval_format, settings.syncIntervalMinutes))
                 append('\n')
                 when {
@@ -407,10 +432,8 @@ class SettingsActivity : Activity() {
                 }
                 append('\n')
                 append(SyncText.pending(this@SettingsActivity, pendingLocations, pendingNotifications))
-                if (settings.photosEnabled || pendingPhotos > 0) {
-                    append('\n')
-                    append(getString(R.string.sync_photos_pending_format, pendingPhotos))
-                }
+                append('\n')
+                append(getString(R.string.sync_photos_pending_format, pendingPhotos))
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread

@@ -661,6 +661,7 @@ export function createApp({ db, token, now = () => Date.now() }) {
           const patch = {};
           for (const field of [
             "capture_interval_minutes",
+            "collection_interval_minutes",
             "sync_interval_minutes",
             "photo_interval_minutes",
           ]) {
@@ -676,10 +677,6 @@ export function createApp({ db, token, now = () => Date.now() }) {
                 patch[field] = value;
               }
             }
-          }
-          if (Object.prototype.hasOwnProperty.call(body, "photos_enabled")) {
-            const raw = body.photos_enabled;
-            patch.photos_enabled = raw === null ? null : Boolean(raw);
           }
           if (Object.prototype.hasOwnProperty.call(body, "photo_camera")) {
             const raw = body.photo_camera;

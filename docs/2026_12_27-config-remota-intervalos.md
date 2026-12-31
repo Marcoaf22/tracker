@@ -1,8 +1,8 @@
 # Configuración remota de intervalos + intervalo de ubicación desde 1 min
 
 Fecha: 2026-12-27
-Actualizado: 2026-12-28
-Estado: implementado (collector, backend y receptor); pendiente heartbeat para recibir config sin datos pendientes
+Actualizado: 2026-12-29
+Estado: implementado (collector, backend y receptor); pendiente heartbeat para recibir config sin datos pendientes. El flag `photos_enabled` fue eliminado el 2026-12-29 (captura siempre activa con permiso de cámara).
 
 ## Objetivo
 
@@ -24,7 +24,6 @@ Estado: implementado (collector, backend y receptor); pendiente heartbeat para r
   - `capture_interval_minutes integer` (nullable, `1..1440`)
   - `sync_interval_minutes integer` (nullable, `1..1440`)
   - `photo_interval_minutes integer` (nullable, `1..1440`)
-  - `photos_enabled boolean` (nullable)
   - `photo_camera text` (nullable: `both` | `back` | `front`)
   - `config_updated_at bigint` (nullable)
 - `nullable` significa: "no forzar, el collector conserva su valor local".
@@ -58,7 +57,7 @@ Estado: implementado (collector, backend y receptor); pendiente heartbeat para r
   - Sección/botón **Configurar intervalos** con campos:
     - Intervalo de ubicación (`1..1440` min)
     - Intervalo de envío (`1..1440` min)
-    - Intervalo de fotos (`1..1440` min) + switch `Fotos activas` + selector `Ambas / Trasera / Frontal`
+    - Intervalo de fotos (`1..1440` min) + selector `Ambas / Trasera / Frontal`
   - Botón **Guardar** → `PUT /api/devices/:id/config` con feedback (`"Se aplicará en el próximo sync del dispositivo"`).
 
 ## Riesgos / límites

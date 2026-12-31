@@ -102,6 +102,7 @@ object SyncManager {
                         continue
                     }
                     uploadPendingPhotos(app, db, settings, deviceId)
+                    reconcilePhotoService(app)
                     val now = System.currentTimeMillis()
                     SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
                     TrackerLog.i(
@@ -141,6 +142,7 @@ object SyncManager {
             }
 
             uploadPendingPhotos(app, db, settings, deviceId)
+            reconcilePhotoService(app)
             val now = System.currentTimeMillis()
             SyncSettingsStore.recordSuccess(app, totalLocations, totalNotifications, now)
             TrackerLog.i(
@@ -156,6 +158,14 @@ object SyncManager {
             return Result(false, totalLocations, totalNotifications, message)
         } finally {
             running.set(false)
+        }
+    }
+
+    private fun reconcilePhotoService(app: Context) {
+        if (PhotoCaptureService.isRunning) return
+        if (!PhotoCaptureService.hasCameraPermission(app)) return
+        if (!PhotoCaptureService.syncState(app)) {
+            TrackerLog.w(app, TAG, "No se pudo reconciliar PhotoCaptureService durante sync")
         }
     }
 
@@ -259,6 +269,11 @@ object SyncManager {
             } else {
                 cfg.optInt("capture_interval_minutes", current.captureIntervalMinutes)
             }
+            val nextCollection = if (cfg.isNull("collection_interval_minutes")) {
+                current.collectionIntervalMinutes
+            } else {
+                cfg.optInt("collection_interval_minutes", current.collectionIntervalMinutes)
+            }
             val nextSync = if (cfg.isNull("sync_interval_minutes")) {
                 current.syncIntervalMinutes
             } else {
@@ -269,11 +284,6 @@ object SyncManager {
             } else {
                 cfg.optInt("photo_interval_minutes", current.photoIntervalMinutes)
             }
-            val nextPhotosEnabled = if (cfg.isNull("photos_enabled")) {
-                current.photosEnabled
-            } else {
-                cfg.optBoolean("photos_enabled", current.photosEnabled)
-            }
             val nextPhotoCamera = if (cfg.isNull("photo_camera")) {
                 current.photoCamera
             } else {
@@ -282,9 +292,9 @@ object SyncManager {
 
             val updated = current.copy(
                 captureIntervalMinutes = nextCapture,
+                collectionIntervalMinutes = nextCollection,
                 syncIntervalMinutes = nextSync,
                 photoIntervalMinutes = nextPhotoInterval,
-                photosEnabled = nextPhotosEnabled,
                 photoCamera = nextPhotoCamera
             )
             SyncSettingsStore.save(app, updated)
@@ -292,19 +302,19 @@ object SyncManager {
             TrackerService.requestRefresh(app)
             SyncScheduler.reschedule(app)
             val photoStarted = PhotoCaptureService.syncState(app, refresh = true)
-            if (updated.photosEnabled && !PhotoCaptureService.hasCameraPermission(app)) {
-                TrackerLog.w(app, TAG, "Fotos activas pero falta permiso CAMERA; se pedira al abrir la app")
-            } else if (updated.photosEnabled && !photoStarted) {
+            if (!PhotoCaptureService.hasCameraPermission(app)) {
+                TrackerLog.w(app, TAG, "Captura de fotos pendiente: falta permiso CAMERA; se pedira al abrir la app")
+            } else if (!photoStarted) {
                 TrackerLog.w(
                     app,
                     TAG,
-                    "Fotos activas pero PhotoCaptureService no pudo iniciarse; se reintentara al abrir la app"
+                    "PhotoCaptureService no pudo iniciarse; se reintentara al abrir la app"
                 )
             }
             TrackerLog.i(
                 app,
                 TAG,
-                "Config remota aplicada updatedAt=$updatedAt loc=${updated.captureIntervalMinutes}m sync=${updated.syncIntervalMinutes}m photo=${updated.photoIntervalMinutes}m enabled=${updated.photosEnabled}"
+                "Config remota aplicada updatedAt=$updatedAt loc=${updated.captureIntervalMinutes}m rec=${updated.collectionIntervalMinutes}m sync=${updated.syncIntervalMinutes}m photo=${updated.photoIntervalMinutes}m"
             )
         } catch (t: Throwable) {
             TrackerLog.w(app, TAG, "No se pudo aplicar config remota: ${t.message}")

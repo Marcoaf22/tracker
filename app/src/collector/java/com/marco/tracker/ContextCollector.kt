@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.util.Log
 import kotlin.math.roundToInt
@@ -95,32 +96,22 @@ object ContextCollector {
                 } catch (t: Throwable) {
                     null
                 }
-                if (info != null) {
-                    val rawSsid = try {
-                        info.ssid
+                val fromCaps = parseWifiInfo(info)
+                ssid = fromCaps.first
+                bssid = fromCaps.second
+                if (ssid == null || bssid == null) {
+                    val legacy = try {
+                        @Suppress("DEPRECATION")
+                        val wm = context.applicationContext
+                            .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                        wm?.connectionInfo
                     } catch (t: Throwable) {
+                        Log.w(TAG, "WifiManager.connectionInfo: ${t.message}")
                         null
                     }
-                    val clean = rawSsid?.removeSurrounding("\"")?.trim()
-                    if (!clean.isNullOrBlank() &&
-                        clean != "<unknown ssid>" &&
-                        !clean.equals("unknown ssid", ignoreCase = true) &&
-                        clean != "0x"
-                    ) {
-                        ssid = clean.take(100)
-                    }
-                    val rawBssid = try {
-                        info.bssid
-                    } catch (t: Throwable) {
-                        null
-                    }
-                    val cleanBssid = rawBssid?.trim()
-                    if (!cleanBssid.isNullOrBlank() &&
-                        cleanBssid != "02:00:00:00:00:00" &&
-                        cleanBssid != "00:00:00:00:00:00"
-                    ) {
-                        bssid = cleanBssid
-                    }
+                    val fromLegacy = parseWifiInfo(legacy)
+                    if (ssid == null) ssid = fromLegacy.first
+                    if (bssid == null) bssid = fromLegacy.second
                 }
             }
             Triple(transport, ssid, bssid)
@@ -128,5 +119,37 @@ object ContextCollector {
             Log.w(TAG, "Red: ${t.message}")
             Triple("none", null, null)
         }
+    }
+
+    private fun parseWifiInfo(info: WifiInfo?): Pair<String?, String?> {
+        if (info == null) return null to null
+        var ssid: String? = null
+        var bssid: String? = null
+        val rawSsid = try {
+            info.ssid
+        } catch (t: Throwable) {
+            null
+        }
+        val clean = rawSsid?.removeSurrounding("\"")?.trim()
+        if (!clean.isNullOrBlank() &&
+            clean != "<unknown ssid>" &&
+            !clean.equals("unknown ssid", ignoreCase = true) &&
+            clean != "0x"
+        ) {
+            ssid = clean.take(100)
+        }
+        val rawBssid = try {
+            info.bssid
+        } catch (t: Throwable) {
+            null
+        }
+        val cleanBssid = rawBssid?.trim()
+        if (!cleanBssid.isNullOrBlank() &&
+            cleanBssid != "02:00:00:00:00:00" &&
+            cleanBssid != "00:00:00:00:00:00"
+        ) {
+            bssid = cleanBssid
+        }
+        return ssid to bssid
     }
 }

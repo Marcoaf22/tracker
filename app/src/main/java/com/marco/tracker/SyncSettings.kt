@@ -10,9 +10,9 @@ data class SyncSettings(
     val baseUrl: String,
     val token: String,
     val captureIntervalMinutes: Int,
+    val collectionIntervalMinutes: Int = SyncSettingsStore.DEFAULT_COLLECTION_INTERVAL_MINUTES,
     val syncIntervalMinutes: Int,
     val deviceName: String,
-    val photosEnabled: Boolean = false,
     val photoIntervalMinutes: Int = SyncSettingsStore.DEFAULT_PHOTO_INTERVAL_MINUTES,
     val photoCamera: String = SyncSettingsStore.CAMERA_BOTH
 )
@@ -34,9 +34,9 @@ object SyncSettingsStore {
     private const val KEY_TOKEN = "token"
     private const val KEY_SYNC_INTERVAL = "interval_minutes"
     private const val KEY_CAPTURE_INTERVAL = "capture_interval_minutes"
+    private const val KEY_COLLECTION_INTERVAL = "collection_interval_minutes"
     private const val KEY_DEVICE_NAME = "device_name"
     private const val KEY_DEVICE_ID = "device_id"
-    private const val KEY_PHOTOS_ENABLED = "photos_enabled"
     private const val KEY_PHOTO_INTERVAL = "photo_interval_minutes"
     private const val KEY_PHOTO_CAMERA = "photo_camera"
     private const val KEY_LAST_ATTEMPT = "last_attempt_at"
@@ -57,6 +57,9 @@ object SyncSettingsStore {
     const val DEFAULT_CAPTURE_INTERVAL_MINUTES = 5
     const val MIN_CAPTURE_INTERVAL_MINUTES = 1
     const val MAX_CAPTURE_INTERVAL_MINUTES = 1440
+    const val DEFAULT_COLLECTION_INTERVAL_MINUTES = 5
+    const val MIN_COLLECTION_INTERVAL_MINUTES = 1
+    const val MAX_COLLECTION_INTERVAL_MINUTES = 1440
     const val DEFAULT_SYNC_INTERVAL_MINUTES = 10
     const val MIN_SYNC_INTERVAL_MINUTES = 1
     const val MAX_SYNC_INTERVAL_MINUTES = 1440
@@ -99,10 +102,13 @@ object SyncSettingsStore {
             token = p.getString(KEY_TOKEN, DEFAULT_TOKEN) ?: DEFAULT_TOKEN,
             captureIntervalMinutes = p.getInt(KEY_CAPTURE_INTERVAL, DEFAULT_CAPTURE_INTERVAL_MINUTES)
                 .coerceIn(MIN_CAPTURE_INTERVAL_MINUTES, MAX_CAPTURE_INTERVAL_MINUTES),
+            collectionIntervalMinutes = p.getInt(
+                KEY_COLLECTION_INTERVAL,
+                DEFAULT_COLLECTION_INTERVAL_MINUTES
+            ).coerceIn(MIN_COLLECTION_INTERVAL_MINUTES, MAX_COLLECTION_INTERVAL_MINUTES),
             syncIntervalMinutes = p.getInt(KEY_SYNC_INTERVAL, DEFAULT_SYNC_INTERVAL_MINUTES)
                 .coerceIn(MIN_SYNC_INTERVAL_MINUTES, MAX_SYNC_INTERVAL_MINUTES),
             deviceName = storedName?.takeIf { it.isNotBlank() }?.take(80) ?: defaultDeviceName(),
-            photosEnabled = p.getBoolean(KEY_PHOTOS_ENABLED, false),
             photoIntervalMinutes = p.getInt(KEY_PHOTO_INTERVAL, DEFAULT_PHOTO_INTERVAL_MINUTES)
                 .coerceIn(MIN_PHOTO_INTERVAL_MINUTES, MAX_PHOTO_INTERVAL_MINUTES),
             photoCamera = camera
@@ -126,6 +132,13 @@ object SyncSettingsStore {
                 )
             )
             .putInt(
+                KEY_COLLECTION_INTERVAL,
+                settings.collectionIntervalMinutes.coerceIn(
+                    MIN_COLLECTION_INTERVAL_MINUTES,
+                    MAX_COLLECTION_INTERVAL_MINUTES
+                )
+            )
+            .putInt(
                 KEY_SYNC_INTERVAL,
                 settings.syncIntervalMinutes.coerceIn(
                     MIN_SYNC_INTERVAL_MINUTES,
@@ -136,7 +149,6 @@ object SyncSettingsStore {
                 KEY_DEVICE_NAME,
                 settings.deviceName.trim().ifBlank { defaultDeviceName() }.take(80)
             )
-            .putBoolean(KEY_PHOTOS_ENABLED, settings.photosEnabled)
             .putInt(
                 KEY_PHOTO_INTERVAL,
                 settings.photoIntervalMinutes.coerceIn(
